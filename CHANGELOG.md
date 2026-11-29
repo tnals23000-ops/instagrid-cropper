@@ -30,6 +30,15 @@
   - FAQ KR/EN 문구 삽입·EN 전환(`Save PNG`) 확인, 모바일 390px 가로 스크롤 0·저장 영역 뷰포트 안, 오류 0.
 - 한계: 헤드리스 Chromium에서 `navigator.share`는 모킹으로 검증했고, 실제 iOS Safari 공유 시트(사진첩 저장)는 **실기기 확인 전까지 미확인**이다.
 
+### 배포 확인 (2026-11-29, PR #1 → main `6603864`, GitHub Pages `pages build and deployment` **success**)
+
+- 배포본 https://tnals23000-ops.github.io/instagrid-cropper/ 재검증 — **10/10 통과**
+  - **PC 회귀**: 데스크톱 Chrome에서 사진 업로드 → `PNG 저장` → `downloads/instagrid-3x4-1080x1440.png`(36,347 bytes) 다운로드, 실제 픽셀 **1080×1440**, 모서리 픽셀 `(20,40,90)` = 사진. 안내 문구 `저장했습니다 · 1번 칸 · 1080 × 1440 PNG`.
+  - **모바일 모킹**(`matchMedia('(pointer: coarse)')` → true, `navigator.canShare`/`navigator.share` 모킹): `PNG 저장` → `navigator.share` 1회, 전달 `File` 인스턴스 `instagrid-3x4-1080x1440.png`·`image/png`·**36,347 bytes**(PC 다운로드와 동일 바이트), 브라우저 다운로드 0회; `JPG 저장` → `instagrid-3x4-1080x1440.jpg`·`image/jpeg`·12,938 bytes. 공유 전 신규 안내 문구 → 공유 후 `저장했습니다` 문구.
+  - **공유 시트 닫음(AbortError 모킹)**: share 1회, 다운로드 0회, 안내 문구 비움, `window` 오류·unhandled rejection 0.
+  - FAQ(KR) 라이브 반영 확인: `휴대폰에서도 되나요?` 펼침 시 "아이폰·안드로이드에서는 PNG 저장·JPG 저장을 누르면 공유 시트가 열리고, 거기서 이미지 저장을 고르면 파일 앱이 아니라 사진첩(앨범)에 바로 저장됩니다." 표시.
+- 남은 확인(미확인): 실제 iPhone Safari에서 공유 시트가 뜨고 `이미지 저장`이 사진첩에 들어가는지는 실기기 테스트 필요.
+
 ## v0.1.2 — 2026-11-29 (저장 버튼 문구 · 그리드 칸별 독립 편집·저장)
 
 실험: **S001-E001**
