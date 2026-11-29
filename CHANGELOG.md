@@ -3,6 +3,14 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## 2026-11-29 — Google Search Console 소유권 확인 파일·메타태그 배포 (기능 변경 없음)
+
+실험: **S001-E001**
+
+- `index.html` `<head>`에 소유권 확인 메타태그 추가: `<meta name="google-site-verification" content="uBuxA47pCy4m3LTHYAw90sO_sWFZNZLGT3GfBYeM9TI" />`
+- 저장소 루트에 Google이 내려준 확인 파일 `google89d32df8461724a7.html` 추가(내용 1줄, 53바이트, 원본과 동일).
+- 소유권 확인(Search Console 인증) 자체의 결과는 이 저장소 밖에서 이뤄지므로 **미확인** — 확인 파일 HTTP 200과 라이브 HTML 내 메타태그 존재까지만 검증했다.
+
 ## v0.1.4 — 2026-11-29 (아이폰 Safari 저장 무반응 수정 = 동기 인코딩)
 
 실험: **S001-E001**
