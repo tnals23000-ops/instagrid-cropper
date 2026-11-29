@@ -42,6 +42,20 @@
 
 ### 배포
 
+- 커밋 `63277dc` → `main` 푸시. GitHub Pages 워크플로(`pages build and deployment`, 실행 ID `46255833620`) **completed / success** (2026-11-29 20:09:58 KST).
+- **공개 URL: https://tnals23000-ops.github.io/instagrid-cropper/ — HTTP 200 확인(2026-11-29 20:10 KST)**
+- 배포본 재검증 **15개 항목 전부 통과** (`work/igc_v012/test_live.py`, 결과 `results-live.json` — iPhone UA·390×844·터치, 캐시 없는 새 브라우저, 실제 다운로드 파일 확인):
+  - 배포된 `app.js`에 칸별 편집 코드 반영(`len=30576`), `style.css`에 `.edit-now` 규칙 존재
+  - `PNG 저장`/`JPG 저장`, `1번 칸 편집 중`, `변환 · 저장` 표시
+  - 2번 칸 추가 → 4:5·여백(검정) → **PNG 실제 파일 1080×1350, 모서리 (0,0,0)**, 2번 칸 썸네일에 검정 띠
+  - 1번 칸 복귀 → 3:4·1080×1440 유지, **PNG 1080×1440**, 두 파일 바이트 다름, 2번 칸 편집이 1번 칸에 영향 없음
+  - EN `Save PNG`/`Save JPG`/`Editing cell 1`, 모바일 390px 가로 스크롤 0, 콘솔·페이지 오류 0
+- 스크린샷: `work/igc_v012/live-mobile-stage.png`, `live-desktop.png`.
+
+### 남은 확인
+
+- 실제 iOS Safari 실기기에서 터치로 칸 전환·저장이 되는지 — 사용자 확인 대기.
+
 ## v0.1.1 — 2026-11-29 (iOS Safari 파일 선택 · 다크 모드 대비 수정)
 
 실험: **S001-E001**
