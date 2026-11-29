@@ -54,7 +54,7 @@
 
     <!-- 업로드 (첫 화면) -->
     <div class="drop" id="drop" tabindex="0" role="button">
-      <input type="file" id="file" accept="image/*" hidden>
+      <input type="file" id="file" accept="image/*" class="visually-hidden" aria-label="사진 선택 / choose photo">
       <div class="drop-inner">
         <div class="drop-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
@@ -137,7 +137,7 @@
       <button type="button" class="btn ghost sm" id="fillSamples" data-i18n="samples">샘플로 채우기</button>
       <button type="button" class="btn ghost sm" id="clearTiles" data-i18n="clear">칸 비우기</button>
     </div>
-    <input type="file" id="extraFiles" accept="image/*" multiple hidden>
+    <input type="file" id="extraFiles" accept="image/*" multiple class="visually-hidden" aria-label="그리드 칸에 넣을 사진 선택">
     <p class="note dim" data-i18n="gridNote">칸을 누르면 그 자리에 내 사진을 넣을 수 있습니다. 사진은 순서대로 번호가 붙습니다.</p>
   </aside>
 
