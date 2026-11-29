@@ -33,6 +33,15 @@
   "description": "Instagram 3:4 / 4:5 / 1:1 feed crop with a live 3-column profile grid preview. Runs fully in the browser."
 }
 </script>
+<!-- Google Analytics 4 — 방문·저장·업로드·비율 전환 수 집계 (측정 ID G-CRRRHXYT9K).
+     gtag.js가 로드되지 않아도 아래 app.js는 동작한다(계측 호출은 window.gtag 존재 시에만). -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-CRRRHXYT9K"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-CRRRHXYT9K');
+</script>
 </head>
 <body>
 
