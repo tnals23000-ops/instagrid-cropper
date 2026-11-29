@@ -33,7 +33,14 @@
 
 ### 배포
 
-- `main` 커밋·푸시 → GitHub Pages 재배포(`pages-build-deployment`) 후 공개 URL에서 확인한다.
+- 커밋 `3f0ada3` → `main` 푸시. GitHub Pages 워크플로(`pages build and deployment`, 실행 ID `46251957097`) **completed / success** (2026-11-29 19:22 KST).
+- **공개 URL: https://tnals23000-ops.github.io/instagrid-cropper/ — HTTP 200 확인(2026-11-29 19:23 KST)**
+- 배포본 재검증 11개 항목 통과(iPhone UA·390×844·터치·다크 모드 에뮬레이션, 캐시 없는 새 브라우저):
+  - 배포된 `style.css`에 `.lang-btn.on{background:var(--ink);color:var(--accent-ink)}`·`.drop-file{` 규칙 존재, `index.html`에 `#file.drop-file`·`label[for=changeFile]` 존재
+  - 다크 모드에서 `KR` 활성 버튼 = 글자 `rgb(20,20,25)` / 배경 `rgb(242,242,245)` (가시 확인, 스크린샷 `work/igc_test/live-dark-kr-top.png`)
+  - `#file` 오버레이가 드롭존과 동일 사각형(332×300)을 덮음
+  - 드롭존 터치 → 선택기 → 3:4 1080×1440 / 사진 바꾸기(label) → 선택기 / PNG 저장 실제 1080×1440 / 콘솔·페이지 오류 0
+- 라이트 모드(원격 Windows Chrome)에서도 `KR` 글자 흰색·배경 #141419, 오버레이 크기 일치 — 회귀 없음.
 
 ## v0.1.0 — 2026-11-29 (MVP 초기 출시)
 
