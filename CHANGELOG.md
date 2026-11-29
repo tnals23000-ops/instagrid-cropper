@@ -37,6 +37,15 @@
   - FAQ KR/EN 새 문구, EN 전환 시 모달 문구(`Press and hold the image to save`·`Close`) 확인.
 - 한계: 헤드리스 Chromium에서 `navigator.share`는 모킹으로 검증했고, 실제 iOS Safari 공유 시트(사진첩 저장)는 여전히 **실기기 확인 필요**.
 
+### 배포 확인 (2026-11-29, PR #2 → main `462e38a`, GitHub Pages `pages build and deployment` **success**)
+
+- 배포본 https://tnals23000-ops.github.io/instagrid-cropper/ 재검증 — **15/15 통과** (`work/igc_v014/test_live.py`, 결과 `work/igc_v014/results_live.json`)
+  - 라이브 `app.js`가 로컬과 바이트 동일(40,834 bytes), `dataUrl = c.toDataURL(mime, 0.92)` · `dataUrlToBlob(dataUrl)` 포함, `c.toBlob(` 없음, 헤더 `v0.1.4`.
+  - **PC 회귀**: 라이브에서 사진 업로드 → `PNG 저장` → `instagrid-3x4-1080x1440.png` 다운로드, 실제 **1080×1440**, `저장했습니다 · 1번 칸 · 1080 × 1440 PNG`, share 0회·toDataURL 1회, 콘솔·페이지 오류 0.
+  - **iPhone 모킹**: `PNG 저장` → share 1회, `__shareSyncFlags=[true]`(click 디스패치 안 동기 호출), 전달 `File` `image/png`·36,243 bytes, 다운로드 0회, 공유 전 안내 → 공유 후 저장 안내, 오류 0.
+  - **NotAllowedError**: 다운로드 폴백 1080×1440 + 미리보기 모달(`data:image/png`, 길게 눌러 안내) 표시, 닫기 동작, 오류 0.
+- 남은 확인(미확인): 실제 iPhone Safari에서 공유 시트가 뜨고 `이미지 저장`으로 사진첩에 들어가는지 — 실기기 테스트 필요(이번 수정의 핵심 대상).
+
 ## v0.1.3 — 2026-11-29 (아이폰·모바일 저장 = 공유 시트 → 사진첩)
 
 실험: **S001-E001**
