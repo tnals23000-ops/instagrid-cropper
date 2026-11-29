@@ -3,6 +3,38 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## v0.1.1 — 2026-11-29 (iOS Safari 파일 선택 · 다크 모드 대비 수정)
+
+실험: **S001-E001**
+
+### 수정
+
+- **iOS Safari에서 "사진 선택"·드롭존 터치 시 파일 선택기가 열리지 않던 문제**
+  - 드롭존 전체를 덮는 투명 `<input type="file" id="file">` 오버레이(`position:absolute; inset:-2px; opacity:0; z-index:2`)로 바꿔, 터치가 네이티브 input에 직접 닿게 했다. 버튼은 시각용 `span`(`pointer-events:none`)으로 내렸다.
+  - JS에서 `e.preventDefault()` 후 `fileEl.click()`을 호출하던 드롭존·버튼 핸들러를 제거했다(중복 호출이자 iOS 차단 원인).
+  - "사진 바꾸기" → `<label for="changeFile">`, "다른 칸에 내 사진 넣기" → `<label for="extraFiles">`로 네이티브 label 트리거를 쓴다.
+  - 그리드 빈 칸은 매번 `createElement('input')`로 만들던 방식을 없애고 DOM에 있는 `#cellFile`(1px 고정·`opacity:0`)을 재사용한다.
+  - 파일 입력은 `display:none`이 아니라 1px 렌더 상태(`.hidden-file`)로 두어 iOS Safari의 label·`click()` 트리거 조건을 만족시킨다.
+  - 드롭존 자체는 더 이상 JS 클릭 대상이 아니므로 `role="button"`·`tabindex`를 걷어내고, 오버레이 input이 접근성 포커스를 받으면(`:focus-within`) 드롭존 테두리가 강조된다.
+- **다크 모드에서 상단 활성 언어 버튼(`KR`)이 흰 배경에 흰 글자로 보이지 않던 문제** — `.lang-btn.on` 글자색 `#fff` → `var(--accent-ink)`(다크 `#141419` / 라이트 `#fff`). 실측 대비: 다크 16.4:1, 라이트 18.4:1.
+
+### 검증 (2026-11-29, 로컬 정적 서버 + Chromium 159 headless — iPhone UA·390×844·터치 / 데스크톱 1280×940)
+
+- **자동 검증 21개 항목 전부 통과**
+  - `#file` 오버레이가 드롭존과 정확히 같은 사각형(332×300)을 덮고 `opacity:0`·`display:block`
+  - 드롭존 터치 → 파일 선택기 열림 → 업로드 후 작업영역 표시·드롭존 숨김, 그리드 1번 칸 배지 `1`
+  - `#changeBtn`은 `label[for=changeFile]`(`label.control` 연결), `#changeFile`은 1px 렌더(display:none 아님) — 클릭 시 선택기 열리고 새 사진 반영(1080×1440)
+  - `#addOthers`는 `label[for=extraFiles]` — 사진 2장 추가 시 순서 배지 `1,2,3`
+  - 빈 칸 터치 → `#cellFile`로 선택기 열리고 해당 칸에 사진 배치
+  - 3:4·4:5·1:1 전환, **PNG 저장 실제 파일 규격 1080×1350** 확인
+  - 다크 모드 `KR` 활성 버튼 대비 16.4:1, 라이트 18.4:1, KR/EN 전환 정상
+  - 모바일 390px 가로 스크롤 0, 콘솔·페이지 오류 0
+- 실제 iOS Safari 실기기 재확인은 사용자 확인 대기.
+
+### 배포
+
+- `main` 커밋·푸시 → GitHub Pages 재배포(`pages-build-deployment`) 후 공개 URL에서 확인한다.
+
 ## v0.1.0 — 2026-11-29 (MVP 초기 출시)
 
 실험: **S001-E001** · 기획서: [docs/기획.md](docs/기획.md)

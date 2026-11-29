@@ -55,15 +55,15 @@
   <section class="tool" id="tool" aria-label="Cropper">
 
     <!-- 업로드 (첫 화면) -->
-    <div class="drop" id="drop" tabindex="0" role="button">
-      <input type="file" id="file" accept="image/*" class="visually-hidden" aria-label="사진 선택 / choose photo">
+    <div class="drop" id="drop">
+      <input type="file" id="file" accept="image/*" class="drop-file" aria-label="사진 선택 / choose photo">
       <div class="drop-inner">
         <div class="drop-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
         </div>
         <strong data-i18n="dropTitle">사진을 끌어다 놓거나 눌러서 선택</strong>
         <span class="dim" data-i18n="dropSub">JPG · PNG · WebP · 서버로 보내지 않습니다</span>
-        <button type="button" class="btn primary" id="pickBtn" data-i18n="pick">사진 선택</button>
+        <span class="btn primary" id="pickBtn" data-i18n="pick" aria-hidden="true">사진 선택</span>
       </div>
     </div>
 
@@ -108,8 +108,9 @@
         <div class="savebar-btns">
           <button type="button" class="btn primary" id="savePng">PNG</button>
           <button type="button" class="btn" id="saveJpg">JPG</button>
-          <button type="button" class="btn ghost sm" id="changeBtn" data-i18n="change">사진 바꾸기</button>
+          <label for="changeFile" class="btn ghost sm" id="changeBtn" data-i18n="change">사진 바꾸기</label>
         </div>
+        <input type="file" id="changeFile" accept="image/*" class="hidden-file" aria-label="사진 바꾸기 / change photo">
       </div>
     </div>
   </section>
@@ -135,11 +136,12 @@
     </div>
 
     <div class="panel-actions">
-      <button type="button" class="btn ghost sm" id="addOthers" data-i18n="addOthers">다른 칸에 내 사진 넣기</button>
+      <label for="extraFiles" class="btn ghost sm" id="addOthers" data-i18n="addOthers">다른 칸에 내 사진 넣기</label>
       <button type="button" class="btn ghost sm" id="fillSamples" data-i18n="samples">샘플로 채우기</button>
       <button type="button" class="btn ghost sm" id="clearTiles" data-i18n="clear">칸 비우기</button>
     </div>
-    <input type="file" id="extraFiles" accept="image/*" multiple class="visually-hidden" aria-label="그리드 칸에 넣을 사진 선택">
+    <input type="file" id="extraFiles" accept="image/*" multiple class="hidden-file" aria-label="그리드 칸에 넣을 사진 선택">
+    <input type="file" id="cellFile" accept="image/*" class="hidden-file" aria-label="빈 칸에 넣을 사진 선택">
     <p class="note dim" data-i18n="gridNote">칸을 누르면 그 자리에 내 사진을 넣을 수 있습니다. 사진은 순서대로 번호가 붙습니다.</p>
   </aside>
 

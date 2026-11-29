@@ -86,8 +86,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
-  var dropEl, fileEl, pickBtn, stageEl, preview, lossEl, dimEl, zoomInput, hintEl;
-  var gridEl, extraFiles, noticeEl, bgPicks;
+  var dropEl, fileEl, stageEl, preview, lossEl, dimEl, zoomInput, hintEl;
+  var gridEl, extraFiles, cellFile, changeFile, noticeEl, bgPicks;
   var cells = [];
   var tempCanvas = document.createElement('canvas');
 
@@ -398,14 +398,14 @@
     });
   }
 
+  // iOS Safari: label(for)이나 DOM에 남아 있는 input.click()으로만 파일 선택기가 열린다.
+  // 매번 createElement로 만든 input은 열리지 않으므로 #cellFile 하나를 재사용한다.
+  var pendingCell = -1;
+
   function pickIntoCell(index) {
-    var input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.addEventListener('change', function () {
-      if (input.files && input.files[0]) addPhotoToCell(input.files[0], index);
-    });
-    input.click();
+    pendingCell = index;
+    cellFile.value = '';
+    cellFile.click();
   }
 
   /* ---------------- grid cells ---------------- */
@@ -640,7 +640,6 @@
   function init() {
     dropEl = $('drop');
     fileEl = $('file');
-    pickBtn = $('pickBtn');
     stageEl = $('stage');
     preview = $('preview');
     lossEl = $('loss');
@@ -649,6 +648,8 @@
     hintEl = $('hint');
     gridEl = $('grid');
     extraFiles = $('extraFiles');
+    cellFile = $('cellFile');
+    changeFile = $('changeFile');
     noticeEl = $('notice');
     bgPicks = $('bgPicks');
 
@@ -662,19 +663,7 @@
     var initial = saved || ((navigator.language || 'ko').toLowerCase().indexOf('ko') === 0 ? 'ko' : 'en');
     applyLang(initial);
 
-    // 업로드
-    var openPicker = function (e) {
-      if (e) e.preventDefault();
-      fileEl.click();
-    };
-    dropEl.addEventListener('click', function (e) {
-      if (e.target === pickBtn) return;
-      openPicker(e);
-    });
-    dropEl.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); }
-    });
-    pickBtn.addEventListener('click', openPicker);
+    // 업로드 — 파일 선택기는 DOM에 있는 input이 직접 받는다(JS click 강제 호출 없음)
     fileEl.addEventListener('change', function () {
       if (fileEl.files && fileEl.files[0]) setMain(fileEl.files[0]);
       fileEl.value = '';
@@ -721,23 +710,24 @@
     });
 
     $('resetBtn').addEventListener('click', resetPosition);
-    $('changeBtn').addEventListener('click', function () {
-      var input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.addEventListener('change', function () {
-        if (input.files && input.files[0]) setMain(input.files[0]);
-      });
-      input.click();
+    // 사진 바꾸기 — <label for="changeFile"> 네이티브 트리거
+    changeFile.addEventListener('change', function () {
+      if (changeFile.files && changeFile.files[0]) setMain(changeFile.files[0]);
+      changeFile.value = '';
     });
     $('savePng').addEventListener('click', function () { exportImage('png'); });
     $('saveJpg').addEventListener('click', function () { exportImage('jpeg'); });
 
-    // 그리드 패널
-    $('addOthers').addEventListener('click', function () { extraFiles.click(); });
+    // 그리드 패널 — "다른 칸에 넣기"는 <label for="extraFiles">가 직접 연다
     extraFiles.addEventListener('change', function () {
       if (extraFiles.files && extraFiles.files.length) addPhotosStartingAt(extraFiles.files);
       extraFiles.value = '';
+    });
+    cellFile.addEventListener('change', function () {
+      var target = pendingCell;
+      pendingCell = -1;
+      if (target >= 0 && cellFile.files && cellFile.files[0]) addPhotoToCell(cellFile.files[0], target);
+      cellFile.value = '';
     });
     $('fillSamples').addEventListener('click', fillSamples);
     $('clearTiles').addEventListener('click', clearTiles);
