@@ -56,7 +56,8 @@
       footNote: '사진은 브라우저 안에서만 처리됩니다 · 계정·서버 없음',
       badType: '이미지 파일만 열 수 있습니다.',
       badDecode: '이 사진을 브라우저가 읽지 못했습니다. HEIC 같은 형식은 JPG·PNG로 변환해 올려 주세요.',
-      saved: '저장했습니다'
+      saved: '저장했습니다',
+      shareHint: '공유 시트에서 ‘이미지 저장’을 누르면 사진첩에 바로 저장됩니다.'
     },
     en: {
       title: 'Instagram 3:4 & 4:5 Crop with 3-Column Grid Preview | InstaGrid Cropper',
@@ -88,7 +89,8 @@
       footNote: 'Photos are processed in your browser only · no account, no server',
       badType: 'Only image files can be opened.',
       badDecode: 'This browser could not read that photo. Convert HEIC and similar formats to JPG or PNG first.',
-      saved: 'Saved'
+      saved: 'Saved',
+      shareHint: 'Tap “Save Image” in the share sheet to save straight to Photos.'
     }
   };
 
@@ -707,16 +709,68 @@
 
     c.toBlob(function (blob) {
       if (!blob) { setNotice(t('badDecode')); return; }
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-      setNotice(t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase(), true);
+      var done = function () {
+        setNotice(t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase(), true);
+      };
+
+      var file = null;
+      try {
+        file = new File([blob], name, { type: mime });
+      } catch (err) { file = null; }
+
+      // iPhone·Android: 공유 시트에서 '이미지 저장' → 파일 앱이 아니라 사진첩(앨범)에 바로 저장된다.
+      if (file && canShareFile(file)) {
+        var shared = null;
+        try {
+          setNotice(t('shareHint'));
+          shared = navigator.share({ files: [file], title: name });
+        } catch (err) {
+          // 공유 시트를 열지 못한 경우에만 다운로드로 폴백한다.
+          if (err && err.name === 'AbortError') { setNotice(''); return; }
+          downloadBlob(blob, name);
+          done();
+          return;
+        }
+        if (shared && typeof shared.then === 'function') {
+          shared.then(done, function (err) {
+            // 사용자가 공유 시트를 닫음 — 오류로 처리하지 않고 조용히 끝낸다.
+            if (err && err.name === 'AbortError') { setNotice(''); return; }
+            downloadBlob(blob, name);
+            done();
+          });
+        } else {
+          done();
+        }
+        return;
+      }
+
+      downloadBlob(blob, name);
+      done();
     }, mime, 0.92);
+  }
+
+  // 터치 환경(pointer: coarse)·모바일 UA이면서, 이 파일을 공유 시트로 넘길 수 있을 때만 true.
+  function canShareFile(file) {
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    var mobileUa = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+    if (!(coarse || mobileUa)) return false;
+    if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+    try {
+      return !!navigator.canShare({ files: [file] });
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function downloadBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
   }
 
   /* ---------------- controls ---------------- */

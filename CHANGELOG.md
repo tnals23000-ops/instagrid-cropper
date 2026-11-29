@@ -3,6 +3,33 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## v0.1.3 — 2026-11-29 (아이폰·모바일 저장 = 공유 시트 → 사진첩)
+
+실험: **S001-E001**
+
+아이폰(v0.1.2)에서 `PNG 저장`·`JPG 저장`이 파일 앱의 다운로드 폴더로 떨어져 사진첩에 바로 들어가지 않던 문제.
+
+### 변경 — 모바일은 네이티브 공유 시트로 저장
+
+- `exportImage()`가 캔버스 결과를 `File([blob], 'instagrid-3x4-1080x1440.png', { type })`로 만들어, **터치 환경(`(pointer: coarse)`)이거나 모바일 UA(`iPhone|iPad|iPod|Android`)** 이면서 `navigator.canShare({ files: [file] })`가 true면 `navigator.share({ files: [file], title: filename })`를 호출한다. iOS·안드로이드 공유 시트가 바로 뜨고, 거기서 `이미지 저장`을 누르면 파일 앱이 아니라 **사진첩(앨범)** 에 저장된다.
+- 공유 시트를 닫아 `AbortError`가 나면 오류로 처리하지 않고 안내 문구를 지운 채 조용히 끝낸다(다운로드 폴백 없음).
+- `AbortError` 외의 예외(권한 거부 등)에서만 기존 `<a download>` 다운로드로 폴백한다.
+- PC·데스크톱, 또는 `navigator.share`/`canShare` 미지원 환경은 기존과 동일하게 `<a download>` 즉시 다운로드(v0.1.2 동작 그대로).
+- 공유 시트를 열기 전 안내 `공유 시트에서 ‘이미지 저장’을 누르면 사진첩에 바로 저장됩니다.`(EN `Tap “Save Image” in the share sheet to save straight to Photos.`)를 표시하고, 공유가 끝나면 기존 `저장했습니다 · 1번 칸 · 1080 × 1440 PNG` 문구로 바뀐다.
+- FAQ(휴대폰에서도 되나요?)에 공유 시트 → `이미지 저장` → 사진첩 안내 1줄 추가(KR/EN).
+
+### 검증 (2026-11-29, 로컬 정적 서버 + Chromium headless / Playwright — 데스크톱 1280×940, iPhone 13 에뮬레이션 390×844·터치, iPad 데스크톱 모드 상당)
+
+- **자동 검증 36개 항목 전부 통과** (`work/igc_v013/test_local.py`, 결과 `work/igc_v013/results.json`)
+  - **PC 회귀**: `PNG 저장` → `instagrid-3x4-1080x1440.png` 다운로드, 실제 **1080×1440**; `JPG 저장` → `.jpg` **1080×1440**; 안내 문구 기존과 동일. 데스크톱에 `navigator.share`/`canShare`를 모킹해 두어도 **share 호출 0회**·다운로드 유지.
+  - **iPhone(터치·coarse)**: `PNG 저장` → `navigator.share` 1회, 전달된 `File` 인스턴스 이름 `instagrid-3x4-1080x1440.png`·타입 `image/png`·36,243 bytes, 브라우저 다운로드 0회, 공유 전 안내 → 공유 후 `저장했습니다` 문구. `JPG 저장` → `image/jpeg`·`.jpg`.
+  - **공유 시트 닫음(AbortError)**: share 1회, 다운로드 0회, 안내 문구 비움, 콘솔·페이지 오류 0.
+  - **그 외 오류(NotAllowedError)**: `instagrid-3x4-1080x1440.png` 다운로드 폴백, 실제 1080×1440, 저장 안내 표시.
+  - **`canShare` false**: share 미호출·다운로드.
+  - **iPad 데스크톱 모드 상당(데스크톱 UA + coarse 포인터)**: UA가 모바일이 아니어도 share 호출(coarse 조건 동작).
+  - FAQ KR/EN 문구 삽입·EN 전환(`Save PNG`) 확인, 모바일 390px 가로 스크롤 0·저장 영역 뷰포트 안, 오류 0.
+- 한계: 헤드리스 Chromium에서 `navigator.share`는 모킹으로 검증했고, 실제 iOS Safari 공유 시트(사진첩 저장)는 **실기기 확인 전까지 미확인**이다.
+
 ## v0.1.2 — 2026-11-29 (저장 버튼 문구 · 그리드 칸별 독립 편집·저장)
 
 실험: **S001-E001**
