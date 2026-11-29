@@ -1,4 +1,4 @@
-/* InstaGrid Cropper — app.js (v0.1.4)
+/* InstaGrid Cropper — app.js (v0.1.5)
    모든 처리는 브라우저 안에서만 (Canvas). 서버 전송 없음.
    그리드 칸(tiles[idx])마다 편집 상태(ratio·fit·bg·zoom·off)를 따로 가진다.
    → 한 칸을 고쳐도 다른 칸의 사진·설정은 그대로 남는다. */
@@ -119,6 +119,30 @@
     var pack = I18N[state.lang] || I18N.ko;
     var s = pack[key] || I18N.ko[key] || key;
     return s.replace('{cell}', cell);
+  }
+
+  /* ---------------- analytics (GA4 · 선택) ----------------
+     index.html의 gtag.js 스니펫이 로드되지 않아도(광고 차단·오프라인) 서비스는 그대로 동작한다.
+     window.gtag가 함수일 때만 보내고, 보내기 실패는 기능에 영향을 주지 않도록 조용히 넘긴다.
+     보내는 이벤트: upload_image(count) · change_ratio(ratio) · save_image(format, ratio, method). */
+  function ratioKey(r) {
+    if (Math.abs(r - 1) < 1e-6) return '1:1';
+    if (Math.abs(r - 0.8) < 1e-6) return '4:5';
+    if (Math.abs(r - 0.75) < 1e-6) return '3:4';
+    return String(r);
+  }
+
+  function track(name, params) {
+    if (typeof window.gtag !== 'function') return;
+    try { window.gtag('event', name, params || {}); } catch (err) { /* 계측 실패는 무시 */ }
+  }
+
+  function trackSave(format, ratio, method) {
+    track('save_image', {
+      format: format,
+      ratio: ratioKey(typeof ratio === 'number' ? ratio : state.ratio),
+      method: method
+    });
   }
 
   /* ---------------- elements ---------------- */
@@ -542,6 +566,7 @@
       state.active = -1;
       activate(0);
       setNotice('');
+      track('upload_image', { count: 1 });
     }).catch(handleError);
   }
 
@@ -560,6 +585,7 @@
       state.active = -1;
       activate(index, { scroll: true });
       setNotice('');
+      track('upload_image', { count: 1 });
     }).catch(handleError);
   }
 
@@ -569,6 +595,7 @@
       state.active = -1;
       activate(index, { scroll: true });
       setNotice(fmt('added', cellName(index)), true);
+      track('upload_image', { count: 1 });
     }).catch(handleError);
   }
 
@@ -588,6 +615,7 @@
     var list = Array.prototype.slice.call(files || []);
     var idx = 1;
     var firstAdded = -1;
+    var added = 0;
     var queue = Promise.resolve();
     list.forEach(function (file) {
       var target = nextTargetCell(idx);
@@ -597,11 +625,14 @@
         return readImage(file).then(function (info) {
           state.tiles[target] = makePhotoTile(info, state.ratio);
           if (firstAdded < 0) firstAdded = target;
+          added += 1;
           refreshGrid();
         }).catch(handleError);
       });
     });
     queue.then(function () {
+      // 한 번에 여러 장을 고르면 실제로 들어간 장수만큼 합산해 1회로 보낸다.
+      if (added > 0) track('upload_image', { count: added });
       if (firstAdded >= 0) {
         state.active = -1;
         activate(firstAdded, { scroll: true });
@@ -721,6 +752,8 @@
     var name = 'instagrid-' + label + '-' + W + 'x' + H + '.' + ext;
     var doneText = t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase();
     var done = function () { setNotice(doneText, true); };
+    // 저장이 실제로 이뤄진 시점(공유 완료·다운로드 실행·미리보기 모달 표시)에만 1회 기록한다.
+    var saved = function (method) { done(); trackSave(ext, v.ratio, method); };
 
     /* iOS Safari는 click 핸들러가 비동기 콜백(toBlob 등)으로 넘어가는 순간 user activation(사용자 제스처)을
        만료시킨다. 그러면 navigator.share()가 NotAllowedError로 거부되고 <a download>.click()도 막혀
@@ -751,28 +784,28 @@
           shared = navigator.share({ files: [file], title: name });
         } catch (err) {
           if (err && err.name === 'AbortError') { setNotice(''); return; }
-          showSaveFallback(dataUrl, blob, name, file, doneText);
+          showSaveFallback(dataUrl, blob, name, file, doneText, ext, v.ratio);
           return;
         }
         if (shared && typeof shared.then === 'function') {
-          shared.then(done, function (err) {
+          shared.then(function () { saved('share'); }, function (err) {
             // 사용자가 공유 시트를 닫음 — 오류로 처리하지 않고 조용히 끝낸다.
             if (err && err.name === 'AbortError') { setNotice(''); return; }
             // 공유 시트를 열지 못함(권한·인앱 브라우저 등): 다운로드 + 길게 눌러 저장할 미리보기 모달
-            showSaveFallback(dataUrl, blob, name, file, doneText);
+            showSaveFallback(dataUrl, blob, name, file, doneText, ext, v.ratio);
           });
         } else {
-          done();
+          saved('share');
         }
         return;
       }
       // 모바일인데 공유 시트를 쓸 수 없음 → 같은 동기 흐름에서 다운로드하고, 미리보기 모달로 저장할 길을 남긴다.
-      showSaveFallback(dataUrl, blob, name, null, doneText);
+      showSaveFallback(dataUrl, blob, name, null, doneText, ext, v.ratio);
       return;
     }
 
     downloadBlob(blob, name);
-    done();
+    saved('download');
   }
 
   // 동기 dataURL → Blob (atob + Uint8Array). 비동기 콜백 없이 같은 call stack에서 끝난다.
@@ -814,10 +847,11 @@
 
   /* 공유 시트를 쓸 수 없거나 실패했을 때: 다운로드도 시도하고, 어떤 iOS 버전에서도 저장이
      막히지 않도록 결과 이미지를 띄우는 미리보기 모달을 연다(길게 눌러 '사진에 저장'). */
-  function showSaveFallback(dataUrl, blob, name, file, doneText) {
+  function showSaveFallback(dataUrl, blob, name, file, doneText, format, ratio) {
     downloadBlob(blob, name);
     setNotice(t('fallbackHint'), false, true);
     showSaveModal({ dataUrl: dataUrl, name: name, file: file, doneText: doneText });
+    trackSave(format, ratio, 'preview_modal');
   }
 
   function downloadBlob(blob, name) {
@@ -897,12 +931,14 @@
 
   function setRatio(r) {
     if (!currentTile()) return;
+    var changed = Math.abs(state.ratio - r) > 1e-6;
     state.ratio = r;
     state.zoom = 1;
     state.off = { x: 0, y: 0 };
     syncControls();
     refreshGrid();
     render();
+    if (changed) track('change_ratio', { ratio: ratioKey(r) });
   }
 
   function setFit(mode) {

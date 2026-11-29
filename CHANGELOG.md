@@ -3,6 +3,36 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## v0.1.5 — 2026-11-30 (Google Analytics 4 측정 적용 — 저장·업로드·비율 전환 이벤트)
+
+실험: **S001-E001**
+
+주 지표 "저장(다운로드) 완료 수"를 실측할 수단이 없던 상태(측정 도구 미설치)를 해소한다. 사용자가 GA4 속성을 새로 만들고 측정 ID를 지정했다.
+
+- 계정 `tnals23000@gmail.com` · 속성 `InstaGrid Cropper` · 웹 스트림 ID `16442291703` · 측정 ID `G-CRRRHXYT9K`
+
+### 변경
+
+- `index.html` `<head>`에 GA4 `gtag.js` 스니펫(`G-CRRRHXYT9K`) 추가. `async` 로드라 렌더를 막지 않고, 스크립트가 로드되지 않아도(광고 차단·오프라인) 서비스는 그대로 동작한다.
+- `app.js`에 계측 헬퍼 `ratioKey()`·`track()`·`trackSave()` 추가. `typeof window.gtag === 'function'`일 때만 보내고, 보내기 실패는 조용히 무시한다. **저장 경로의 동기 실행(user activation) 흐름에는 비동기 코드를 넣지 않았다** — `navigator.share()` 호출 위치·순서는 v0.1.4와 동일하다.
+- 이벤트 3종
+  - `save_image` — 저장이 실제로 이뤄진 시점에 1회. `format`(`png`·`jpg`), `ratio`(`3:4`·`4:5`·`1:1`), `method`(`share` 공유 시트 완료 · `download` 즉시 다운로드 · `preview_modal` 폴백 미리보기 모달). 공유 시트를 사용자가 취소(`AbortError`)하면 저장이 아니므로 보내지 않는다.
+  - `upload_image` — `count`(장수). 첫 사진·사진 바꾸기·칸 선택은 1, 여러 장 한 번에 선택하면 실제로 칸에 들어간 장수를 합산해 1회.
+  - `change_ratio` — `ratio`. 실제로 비율이 바뀔 때만 보낸다(같은 비율 재클릭·기본 3:4 유지 시 없음).
+- `AGENTS.md` 서비스 원칙에 예외 1줄 명시 — 집계 도구는 GA4 하나, 호출은 `window.gtag` 가드 필수. README "처리 방식"의 "분석 스크립트가 없습니다" 문구를 사실에 맞게 정정(사진 미전송 + 방문·이벤트만 집계).
+- 사진 파일·파일명·픽셀 데이터는 어느 이벤트에도 담기지 않는다(파라미터는 `format`·`ratio`·`method`·`count`뿐).
+
+### 검증 (2026-11-30, 로컬 정적 서버 + Chromium headless / Playwright · iPhone 13 에뮬레이션)
+
+- **로컬 자동 검증 36/36 통과** (`work/igc_ga4/test_local.py`, 결과 `work/igc_ga4/results.json`)
+  - 스니펫: `</head>` 안에 `G-CRRRHXYT9K` gtag.js·`config` 호출, 로드 직후 `config` 1회·커스텀 이벤트 0건.
+  - `upload_image`: 첫 사진 1 → 4:5 전환 `change_ratio{ratio:'4:5'}` → 같은 비율 재클릭 시 이벤트 없음 → 1:1 `{ratio:'1:1'}` → 여러 장 2장 선택 `{count:2}`(합계 3장) → 칸 선택 업로드 `{count:1}`.
+  - `save_image`: PC `PNG` `{png,1:1,download}` · PC `JPG` `{jpg,3:4,download}` → 저장당 정확히 1건. iPhone 공유 완료 `{png,3:4,share}`(공유 완료 전에는 이벤트 없음). iPhone 공유 거부 `{jpg,3:4,preview_modal}`. iPhone 공유 취소 시 0건·다운로드 0·모달 없음.
+  - 회귀: PC PNG `instagrid-1x1-1080x1080.png` 실제 1080×1080, PC JPG 1080×1440, 안내 문구 동일, 데스크톱 `share` 0회, 모바일 390px 가로 스크롤 0, KR/EN 전환 정상, iPhone 공유 호출 동기(클릭 디스패치 중) 유지, 콘솔·페이지 오류 0.
+  - `window.gtag`를 지운 상태에서도 저장·다운로드 정상(1080×1440)·오류 0 → 가드 동작 확인.
+- **실제 gtag.js 경유 8/8 통과** (`work/igc_ga4/test_ga_live.py`, 결과 `work/igc_ga4/results_ga_live.json`) — `googletagmanager.com/gtag/js?id=G-CRRRHXYT9K` **HTTP 200**, `window.gtag` 함수, `dataLayer`에 `js`·`config` 기록, 실제 스니펫을 지나 `upload_image`→`change_ratio`→`save_image` 3건 전달. 테스트 방문이 지표에 섞이지 않도록 수집 요청은 204로 응답해 차단했다.
+- **GA4 콘솔의 실시간 보고서 수신은 아직 미확인** — 배포본을 실제 방문했을 때 GA4 화면에 잡히는지는 콘솔 로그인 후 확인해야 한다(다음 확인 항목).
+
 ## 2026-11-29 — Google Search Console 소유권 확인 파일·메타태그 배포 (기능 변경 없음)
 
 실험: **S001-E001**
