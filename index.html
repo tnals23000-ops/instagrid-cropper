@@ -69,6 +69,7 @@
 
     <!-- 작업 영역 -->
     <div class="stage" id="stage" hidden>
+      <p class="edit-now" id="stageCell" hidden>1번 칸 편집 중</p>
       <div class="stage-head">
         <div class="seg" role="group" aria-label="Ratio / 비율">
           <button type="button" class="chip on" data-ratio="0.75" aria-pressed="true">3:4</button>
@@ -104,10 +105,13 @@
       </div>
 
       <div class="savebar">
-        <span class="dim" id="dim">1080 × 1440</span>
+        <span class="save-meta">
+          <strong class="save-title" data-i18n="saveTitle">변환 · 저장</strong>
+          <span class="dim"><span id="saveFor">1번 칸 · </span><span id="dim">1080 × 1440</span></span>
+        </span>
         <div class="savebar-btns">
-          <button type="button" class="btn primary" id="savePng">PNG</button>
-          <button type="button" class="btn" id="saveJpg">JPG</button>
+          <button type="button" class="btn primary" id="savePng" data-i18n="savePng">PNG 저장</button>
+          <button type="button" class="btn" id="saveJpg" data-i18n="saveJpg">JPG 저장</button>
           <label for="changeFile" class="btn ghost sm" id="changeBtn" data-i18n="change">사진 바꾸기</label>
         </div>
         <input type="file" id="changeFile" accept="image/*" class="hidden-file" aria-label="사진 바꾸기 / change photo">
@@ -119,8 +123,9 @@
   <aside class="gridpanel" aria-label="Grid preview">
     <div class="panel-head">
       <h2 data-i18n="gridTitle">3열 그리드 미리보기</h2>
-      <p class="dim" data-i18n="gridSub">새 사진이 1번 칸에 올라갔을 때의 모습</p>
+      <p class="dim" data-i18n="gridSub">칸을 누르면 그 사진을 위에서 바로 변환·저장합니다</p>
     </div>
+    <p class="edit-now" id="editNow" hidden>1번 칸 편집 중</p>
 
     <div class="ig-card">
       <div class="ig-top">
@@ -142,7 +147,7 @@
     </div>
     <input type="file" id="extraFiles" accept="image/*" multiple class="hidden-file" aria-label="그리드 칸에 넣을 사진 선택">
     <input type="file" id="cellFile" accept="image/*" class="hidden-file" aria-label="빈 칸에 넣을 사진 선택">
-    <p class="note dim" data-i18n="gridNote">칸을 누르면 그 자리에 내 사진을 넣을 수 있습니다. 사진은 순서대로 번호가 붙습니다.</p>
+    <p class="note dim" id="gridNote" data-i18n="gridNote">내 사진이 들어있는 칸을 누르면 그 사진이 위 편집기로 올라와 위치·줌·비율·여백을 조절하고 바로 변환·저장할 수 있습니다. 빈 칸이나 샘플 칸을 누르면 그 자리에 사진을 넣습니다.</p>
   </aside>
 
 </main>
@@ -156,7 +161,7 @@
       <ol class="steps">
         <li><strong>사진 올리기</strong> — 첫 화면에 사진을 끌어다 놓거나 눌러서 고릅니다. 파일은 브라우저 밖으로 나가지 않습니다.</li>
         <li><strong>비율 고르고 위치 잡기</strong> — 3:4(프로필 그리드 기본), 4:5(세로 피드), 1:1(정사각) 중 하나를 누르고, 사진을 드래그해 위치를 잡습니다. 사진 전체를 살리고 싶으면 <em>여백 맞춤</em>을 눌러 흰색·검정 배경 중 하나를 고릅니다. 화면의 <em>잘리는 영역</em> 숫자로 원본에서 얼마나 잘리는지 바로 확인합니다.</li>
-        <li><strong>그리드 확인 후 저장</strong> — 오른쪽 3열 그리드에서 1번 칸에 올라간 모습을 보며, 필요하면 다른 칸에도 내 사진을 넣어 전체 피드 배치를 확인합니다. 만족하면 PNG 또는 JPG로 바로 저장합니다(폭 1080px 고화질).</li>
+        <li><strong>그리드 확인 후 저장</strong> — 오른쪽 3열 그리드에서 새 사진이 올라간 모습을 보며, 필요한 칸에 내 사진을 더 넣어 전체 피드 배치를 확인합니다. <em>내 사진이 든 칸을 누르면</em> 그 사진이 위 편집기로 올라오고, 그 칸만의 위치·줌·비율·여백을 조절해 <em>PNG 저장</em>·<em>JPG 저장</em>할 수 있습니다. 칸마다 설정이 따로 남으므로 여러 칸을 오가며 하나씩 저장하면 됩니다(폭 1080px 고화질).</li>
       </ol>
 
       <h3>인스타 피드·그리드 비율</h3>
@@ -182,7 +187,7 @@
       <ol class="steps">
         <li><strong>Add a photo</strong> — drop it on the first screen or tap to choose. Nothing leaves your browser.</li>
         <li><strong>Pick a ratio and position</strong> — tap 3:4 (the profile grid default), 4:5 (tall feed), or 1:1 (square), then drag the photo into place. To keep the whole photo, choose <em>Fit</em> and pick a white or black background. The <em>cropped away</em> figure shows exactly how much of the original is lost.</li>
-        <li><strong>Check the grid, then save</strong> — see how the photo looks in cell 1 of the 3-column grid, add your own photos to other cells to judge the whole feed, then save as PNG or JPG at 1080 px wide.</li>
+        <li><strong>Check the grid, then save</strong> — see how the photo looks in the 3-column grid, add your own photos to the other cells to judge the whole feed, then save as PNG or JPG at 1080 px wide. <em>Tap a cell that holds one of your photos</em> to bring it up to the editor above; each cell keeps its own position, zoom, ratio and padding, so you can move between cells and save them one at a time.</li>
       </ol>
 
       <h3>Instagram feed and grid ratios</h3>
@@ -211,7 +216,7 @@
       <details><summary>잘리는 영역 %가 무슨 뜻인가요?</summary><p>지금 화면에 보이는 결과물에 원본 사진의 몇 %가 들어가지 않는지를 뜻합니다. 4:3 가로 사진을 3:4로 바꾸면 보통 40% 넘게 잘립니다. 숫자가 부담되면 <em>여백 맞춤</em>으로 바꿔 원본을 모두 살리세요.</p></details>
       <details><summary>사진이 서버로 올라가나요?</summary><p>아니요. 파일은 브라우저 메모리에서만 처리되고 어떤 서버로도 전송되지 않습니다. 네트워크를 끄고도 동작합니다.</p></details>
       <details><summary>저장 파일이 흐려 보여요.</summary><p>출력은 폭 1080px 고정입니다. PNG는 무손실, JPG는 압축 저장이라 JPG에서 약간의 차이가 생길 수 있습니다. 글자·얇은 선이 많은 사진은 PNG를 권합니다.</p></details>
-      <details><summary>여러 장을 한 번에 크롭할 수 있나요?</summary><p>한 장씩 저장합니다. 그리드 칸에 다른 사진을 넣어 배치를 확인할 수는 있지만, 저장은 1번 칸의 결과물 기준입니다.</p></details>
+      <details><summary>여러 장을 한 번에 크롭할 수 있나요?</summary><p>한 장씩 저장합니다. 그리드에서 내 사진이 든 칸을 누르면 그 사진이 위 편집기로 올라오고, 칸마다 비율·여백·위치가 따로 기억되므로 칸을 오가며 각각 저장할 수 있습니다.</p></details>
       <details><summary>4:5와 3:4 중 뭘 골라야 하나요?</summary><p>프로필 그리드에서 잘리지 않고 보이게 하려면 3:4, 피드에서 가장 크게 보이게 하려면 4:5입니다. 4:5로 올리면 그리드에서는 위아래가 잘려 정사각으로 보입니다.</p></details>
       <details><summary>휴대폰에서도 되나요?</summary><p>됩니다. 화면 폭에 맞춰 작업 영역이 조정되고, 두 손가락으로 확대·이동할 수 있습니다.</p></details>
     </div>
@@ -220,7 +225,7 @@
       <details><summary>What does “cropped away” mean?</summary><p>It is the share of the original photo that does not appear in the result. Turning a 4:3 landscape photo into 3:4 usually removes more than 40%. If that is too much, switch to <em>Fit</em> to keep everything.</p></details>
       <details><summary>Is my photo uploaded?</summary><p>No. Files are handled in browser memory only; nothing is sent anywhere, and the tool still works offline.</p></details>
       <details><summary>The saved file looks soft.</summary><p>Output is fixed at 1080 px wide. PNG is lossless, JPG is compressed, so some difference is expected. Use PNG for images with text or thin lines.</p></details>
-      <details><summary>Can I crop several photos at once?</summary><p>You save them one at a time. You can place other photos in the grid cells to judge the layout, but saving exports the photo in cell 1.</p></details>
+      <details><summary>Can I crop several photos at once?</summary><p>You save them one at a time. Tap a cell that holds one of your photos and it comes up in the editor; each cell remembers its own ratio, padding and position, so you can move between cells and save each one.</p></details>
       <details><summary>4:5 or 3:4?</summary><p>3:4 keeps the post uncropped in the profile grid; 4:5 is the tallest version shown in the feed, and it appears cropped to a square in the grid.</p></details>
       <details><summary>Does it work on phones?</summary><p>Yes. The workspace follows the screen width, and you can pinch to zoom and drag to move.</p></details>
     </div>

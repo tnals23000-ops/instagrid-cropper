@@ -1,16 +1,21 @@
-/* InstaGrid Cropper — app.js
-   모든 처리는 브라우저 안에서만 (Canvas). 서버 전송 없음. */
+/* InstaGrid Cropper — app.js (v0.1.2)
+   모든 처리는 브라우저 안에서만 (Canvas). 서버 전송 없음.
+   그리드 칸(tiles[idx])마다 편집 상태(ratio·fit·bg·zoom·off)를 따로 가진다.
+   → 한 칸을 고쳐도 다른 칸의 사진·설정은 그대로 남는다. */
 (function () {
   'use strict';
 
   var OUT_W = 1080;          // 출력 폭 고정
   var PREV_W = 840;          // 미리보기 캔버스 논리 폭
   var CELL_PX = 300;         // 그리드 칸 캔버스 한 변
+  var THUMB_W = 540;         // 칸 썸네일 계산용 임시 캔버스 폭
 
+  /* active: 지금 위 편집기가 다루는 칸 번호(0~8).
+     사용자 사진이 없는 칸(샘플·빈 칸)은 편집 대상이 아니므로 -1. */
   var state = {
     lang: 'ko',
-    img: null,               // { el, w, h, name }
-    ratio: 0.75,             // width / height
+    active: -1,
+    ratio: 0.75,             // 새 칸의 기본 비율 · 편집기 현재 비율
     fit: 'crop',             // 'crop' | 'fit'
     bg: '#ffffff',
     zoom: 1,
@@ -35,12 +40,17 @@
       reset: '위치 초기화',
       change: '사진 바꾸기',
       gridTitle: '3열 그리드 미리보기',
-      gridSub: '새 사진이 1번 칸에 올라갔을 때의 모습',
+      gridSub: '칸을 누르면 그 사진을 위에서 바로 변환·저장합니다',
       igSub: '게시물 · 프로필',
       addOthers: '다른 칸에 내 사진 넣기',
       samples: '샘플로 채우기',
       clear: '칸 비우기',
-      gridNote: '칸을 누르면 그 자리에 내 사진을 넣을 수 있습니다. 사진은 순서대로 번호가 붙습니다.',
+      gridNote: '내 사진이 들어있는 칸을 누르면 그 사진이 위 편집기로 올라와 위치·줌·비율·여백을 조절하고 바로 변환·저장할 수 있습니다. 빈 칸이나 샘플 칸을 누르면 그 자리에 사진을 넣습니다.',
+      editNow: '{cell} 편집 중',
+      saveTitle: '변환 · 저장',
+      savePng: 'PNG 저장',
+      saveJpg: 'JPG 저장',
+      added: '{cell}에 사진을 넣었습니다. 위에서 위치·비율을 맞춘 뒤 저장하세요.',
       guideTitle: '사용법과 인스타 비율 안내',
       faqTitle: '자주 묻는 질문',
       footNote: '사진은 브라우저 안에서만 처리됩니다 · 계정·서버 없음',
@@ -62,12 +72,17 @@
       reset: 'Reset position',
       change: 'Change photo',
       gridTitle: '3-column grid preview',
-      gridSub: 'How it looks with the new photo in cell 1',
+      gridSub: 'Tap a filled cell to edit and save that photo above',
       igSub: 'posts · profile',
       addOthers: 'Add my photos to other cells',
       samples: 'Fill with samples',
       clear: 'Clear cells',
-      gridNote: 'Tap a cell to put one of your photos there. Photos are numbered in order.',
+      gridNote: 'Tap a cell with your own photo to bring it up to the editor above and adjust position, zoom, ratio or padding, then convert and save it. Tap an empty or sample cell to put a photo there.',
+      editNow: 'Editing {cell}',
+      saveTitle: 'Convert & save',
+      savePng: 'Save PNG',
+      saveJpg: 'Save JPG',
+      added: 'Photo added to {cell}. Adjust it above, then save.',
       guideTitle: 'How to use it, and Instagram ratios',
       faqTitle: 'Questions',
       footNote: 'Photos are processed in your browser only · no account, no server',
@@ -82,14 +97,25 @@
     return pack[key] || I18N.ko[key] || key;
   }
 
+  function cellName(i) {
+    return state.lang === 'en' ? 'cell ' + (i + 1) : (i + 1) + '번 칸';
+  }
+
+  function fmt(key, cell) {
+    var pack = I18N[state.lang] || I18N.ko;
+    var s = pack[key] || I18N.ko[key] || key;
+    return s.replace('{cell}', cell);
+  }
+
   /* ---------------- elements ---------------- */
 
   var $ = function (id) { return document.getElementById(id); };
 
   var dropEl, fileEl, stageEl, preview, lossEl, dimEl, zoomInput, hintEl;
   var gridEl, extraFiles, cellFile, changeFile, noticeEl, bgPicks;
+  var stageCellEl, editNowEl, saveForEl;
   var cells = [];
-  var tempCanvas = document.createElement('canvas');
+  var tileCanvas = document.createElement('canvas');
 
   /* ---------------- samples ---------------- */
 
@@ -147,76 +173,144 @@
     return { kind: 'sample', canvas: sampleCanvases[i % sampleCanvases.length], order: 0 };
   }
 
-  /* ---------------- geometry ---------------- */
+  /* ---------------- geometry (칸마다 독립된 view) ---------------- */
 
-  function outH() { return Math.round(OUT_W / state.ratio); }
+  /* view = { img, ratio, fit, bg, zoom, off } — 한 칸의 편집 상태 묶음 */
+  function outH(ratio) { return Math.round(OUT_W / ratio); }
 
-  function scaleFor(W, H) {
-    var img = state.img;
-    var base = state.fit === 'crop'
-      ? Math.max(W / img.w, H / img.h)
-      : Math.min(W / img.w, H / img.h);
-    return base * state.zoom;
+  function scaleFor(v, W, H) {
+    var base = v.fit === 'crop'
+      ? Math.max(W / v.img.w, H / v.img.h)
+      : Math.min(W / v.img.w, H / v.img.h);
+    return base * v.zoom;
   }
 
-  function clampOff() {
-    if (!state.img) return;
-    var H = outH();
-    var s = scaleFor(OUT_W, H);
-    var dw = state.img.w * s;
-    var dh = state.img.h * s;
+  function clampOff(v) {
+    var H = outH(v.ratio);
+    var s = scaleFor(v, OUT_W, H);
+    var dw = v.img.w * s;
+    var dh = v.img.h * s;
     var mx = Math.abs(dw - OUT_W) / 2;
     var my = Math.abs(dh - H) / 2;
-    state.off.x = Math.max(-mx, Math.min(mx, state.off.x));
-    state.off.y = Math.max(-my, Math.min(my, state.off.y));
+    var ox = Math.max(-mx, Math.min(mx, v.off.x));
+    var oy = Math.max(-my, Math.min(my, v.off.y));
+    var moved = ox !== v.off.x || oy !== v.off.y;
+    v.off.x = ox;
+    v.off.y = oy;
+    return moved;
   }
 
-  function drawTo(ctx, W, H) {
+  function drawView(ctx, W, H, v) {
     ctx.save();
     ctx.clearRect(0, 0, W, H);
-    if (state.fit === 'fit') {
-      ctx.fillStyle = state.bg;
+    if (v.fit === 'fit') {
+      ctx.fillStyle = v.bg;
       ctx.fillRect(0, 0, W, H);
     }
-    if (state.img) {
-      var img = state.img;
+    if (v.img) {
       var k = W / OUT_W;
-      var s = scaleFor(W, H);
-      var dw = img.w * s;
-      var dh = img.h * s;
-      var x = W / 2 + state.off.x * k - dw / 2;
-      var y = H / 2 + state.off.y * k - dh / 2;
+      var s = scaleFor(v, W, H);
+      var dw = v.img.w * s;
+      var dh = v.img.h * s;
+      var x = W / 2 + v.off.x * k - dw / 2;
+      var y = H / 2 + v.off.y * k - dh / 2;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img.el, x, y, dw, dh);
+      ctx.drawImage(v.img.el, x, y, dw, dh);
     }
     ctx.restore();
   }
 
+  /* ---------------- active tile ---------------- */
+
+  function currentTile() {
+    var tile = state.active >= 0 ? state.tiles[state.active] : null;
+    return tile && tile.kind === 'photo' ? tile : null;
+  }
+
+  function currentView() {
+    var tile = currentTile();
+    if (!tile) return null;
+    return { img: tile, ratio: state.ratio, fit: state.fit, bg: state.bg, zoom: state.zoom, off: state.off };
+  }
+
+  function viewOf(tile) {
+    var e = tile.edit;
+    return { img: tile, ratio: e.ratio, fit: e.fit, bg: e.bg, zoom: e.zoom, off: e.off };
+  }
+
+  function firstPhotoIndex() {
+    for (var i = 0; i < 9; i++) {
+      if (state.tiles[i] && state.tiles[i].kind === 'photo') return i;
+    }
+    return -1;
+  }
+
+  /* 편집기 상태 → 현재 칸에 저장 (칸끼리 서로 영향을 주지 않는다) */
+  function commitEdit() {
+    var tile = currentTile();
+    if (!tile) return;
+    var e = tile.edit;
+    e.ratio = state.ratio;
+    e.fit = state.fit;
+    e.bg = state.bg;
+    e.zoom = state.zoom;
+    e.off.x = state.off.x;
+    e.off.y = state.off.y;
+  }
+
+  /* 현재 칸에 저장된 상태 → 편집기로 불러오기 */
+  function loadEdit(tile) {
+    var e = tile.edit;
+    state.ratio = e.ratio;
+    state.fit = e.fit;
+    state.bg = e.bg;
+    state.zoom = e.zoom;
+    state.off = { x: e.off.x, y: e.off.y };
+    syncControls();
+  }
+
+  function syncControls() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ratio]'), function (b) {
+      var on = Math.abs(parseFloat(b.dataset.ratio) - state.ratio) < 1e-6;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fit]'), function (b) {
+      var on = b.dataset.fit === state.fit;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-bg]'), function (b) {
+      var on = b.dataset.bg.toLowerCase() === state.bg.toLowerCase();
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    bgPicks.hidden = state.fit !== 'fit';
+    zoomInput.value = String(state.zoom);
+  }
+
   /* ---------------- rendering ---------------- */
 
-  function resizePreview() {
-    var H = Math.round(PREV_W / state.ratio);
+  function renderPreview(v) {
+    var H = Math.round(PREV_W / v.ratio);
     if (preview.width !== PREV_W || preview.height !== H) {
       preview.width = PREV_W;
       preview.height = H;
     }
-  }
-
-  function renderPreview() {
-    resizePreview();
     var ctx = preview.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    drawTo(ctx, preview.width, preview.height);
+    drawView(ctx, preview.width, preview.height, v);
   }
 
-  function renderStats() {
-    var H = outH();
+  function renderStats(v) {
+    var ratio = v ? v.ratio : state.ratio;
+    var H = outH(ratio);
     var loss = 0;
-    if (state.img) {
-      var s = scaleFor(OUT_W, H);
-      var dw = state.img.w * s;
-      var dh = state.img.h * s;
+    if (v) {
+      var s = scaleFor(v, OUT_W, H);
+      var dw = v.img.w * s;
+      var dh = v.img.h * s;
       var visW = Math.min(OUT_W, dw) / dw;
       var visH = Math.min(H, dh) / dh;
       loss = (1 - visW * visH) * 100;
@@ -226,19 +320,8 @@
     dimEl.textContent = '1080 × ' + H;
   }
 
-  function mainThumb() {
-    var W = 540;
-    var H = Math.round(W / state.ratio);
-    if (tempCanvas.width !== W || tempCanvas.height !== H) {
-      tempCanvas.width = W;
-      tempCanvas.height = H;
-    }
-    var ctx = tempCanvas.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
-    drawTo(ctx, W, H);
-    return tempCanvas;
-  }
-
+  /* 칸 썸네일 — 그 칸의 비율·여백·줌·위치로 그린 결과를 가운데 정사각으로 잘라 보여준다
+     (인스타 프로필 그리드는 게시물을 정사각으로 보여주기 때문) */
   function drawTile(i) {
     var tile = state.tiles[i];
     var cv = cells[i].cv;
@@ -247,41 +330,78 @@
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (!tile) return;
 
-    if (tile.kind === 'main') {
-      var tmp = mainThumb();
-      var side = Math.min(tmp.width, tmp.height);
+    if (tile.kind === 'sample') {
+      var src = tile.canvas;
+      var s2 = Math.min(src.width, src.height);
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(tmp, (tmp.width - side) / 2, (tmp.height - side) / 2, side, side, 0, 0, cv.width, cv.height);
+      ctx.drawImage(src, (src.width - s2) / 2, (src.height - s2) / 2, s2, s2, 0, 0, cv.width, cv.height);
       return;
     }
 
-    var src = tile.kind === 'sample' ? tile.canvas : tile.el;
-    var sw = src.width || src.naturalWidth;
-    var sh = src.height || src.naturalHeight;
-    var s2 = Math.min(sw, sh);
+    var v = viewOf(tile);
+    var W = THUMB_W;
+    var H = Math.round(THUMB_W / v.ratio);
+    if (tileCanvas.width !== W || tileCanvas.height !== H) {
+      tileCanvas.width = W;
+      tileCanvas.height = H;
+    }
+    var tctx = tileCanvas.getContext('2d');
+    drawView(tctx, W, H, v);
+    var side = Math.min(W, H);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(src, (sw - s2) / 2, (sh - s2) / 2, s2, s2, 0, 0, cv.width, cv.height);
+    ctx.drawImage(tileCanvas, (W - side) / 2, (H - side) / 2, side, side, 0, 0, cv.width, cv.height);
   }
 
   function renumber() {
     var n = 0;
     for (var i = 0; i < 9; i++) {
       var tile = state.tiles[i];
-      if (tile && (tile.kind === 'main' || tile.kind === 'photo')) {
+      if (tile && tile.kind === 'photo') {
         n += 1;
         tile.order = n;
       }
     }
   }
 
+  function updateActiveLabels() {
+    var tile = currentTile();
+    var label = tile ? fmt('editNow', cellName(state.active)) : '';
+    if (stageCellEl) {
+      stageCellEl.hidden = !tile;
+      stageCellEl.textContent = label;
+    }
+    if (editNowEl) {
+      editNowEl.hidden = !tile;
+      editNowEl.textContent = label;
+    }
+    if (saveForEl) saveForEl.textContent = tile ? cellName(state.active) + ' · ' : '';
+
+    for (var i = 0; i < 9; i++) {
+      var tl = state.tiles[i];
+      var n = i + 1;
+      var al;
+      if (state.lang === 'en') {
+        al = (tl && tl.kind === 'photo') ? 'Edit photo in cell ' + n : 'Add a photo to cell ' + n;
+        if (i === state.active) al += ' (editing)';
+      } else {
+        al = (tl && tl.kind === 'photo') ? n + '번 칸 사진 편집' : n + '번 칸에 내 사진 넣기';
+        if (i === state.active) al += ' (편집 중)';
+      }
+      cells[i].btn.setAttribute('aria-label', al);
+    }
+  }
+
   function refreshGrid() {
+    commitEdit();
     renumber();
     for (var i = 0; i < 9; i++) {
       var tile = state.tiles[i];
       var c = cells[i];
+      var isPhoto = !!tile && tile.kind === 'photo';
       c.btn.classList.toggle('empty', !tile);
-      c.btn.classList.toggle('main', !!tile && tile.kind === 'main');
-      if (tile && tile.kind !== 'sample' && tile.order) {
+      c.btn.classList.toggle('main', isPhoto && i === state.active);
+      c.btn.classList.toggle('sample', !!tile && tile.kind === 'sample');
+      if (isPhoto && tile.order) {
         c.badge.hidden = false;
         c.badge.textContent = String(tile.order);
       } else if (!tile && i === 0) {
@@ -291,21 +411,24 @@
         c.badge.hidden = true;
         c.badge.textContent = '';
       }
-      c.rm.hidden = !tile || tile.kind === 'main';
+      c.rm.hidden = !isPhoto || i === 0;
       drawTile(i);
     }
-  }
-
-  function renderMainTileOnly() {
-    if (state.tiles[0] && state.tiles[0].kind === 'main') drawTile(0);
+    updateActiveLabels();
   }
 
   function render() {
-    clampOff();
-    renderPreview();
-    renderStats();
-    renderMainTileOnly();
-    if (zoomInput.value !== String(state.zoom)) zoomInput.value = String(state.zoom);
+    var v = currentView();
+    if (!v) {
+      renderStats(null);
+      return;
+    }
+    clampOff(v);
+    renderPreview(v);
+    renderStats(v);
+    commitEdit();
+    drawTile(state.active);
+    if (String(state.zoom) !== zoomInput.value) zoomInput.value = String(state.zoom);
   }
 
   /* ---------------- notice ---------------- */
@@ -347,25 +470,90 @@
     setNotice(type === 'type' ? t('badType') : t('badDecode'));
   }
 
+  function makePhotoTile(info, ratio) {
+    return {
+      kind: 'photo',
+      el: info.el,
+      w: info.w,
+      h: info.h,
+      name: info.name,
+      order: 0,
+      /* 칸마다 따로 복사해 둔 편집 상태 — 다른 칸과 공유하지 않는다 */
+      edit: {
+        ratio: ratio || state.ratio,
+        fit: 'crop',
+        bg: '#ffffff',
+        zoom: 1,
+        off: { x: 0, y: 0 }
+      }
+    };
+  }
+
+  function showDrop() {
+    state.active = -1;
+    stageEl.hidden = true;
+    dropEl.hidden = false;
+    refreshGrid();
+    renderStats(null);
+  }
+
+  function scrollStageToView() {
+    if (!window.matchMedia || !window.matchMedia('(max-width: 919px)').matches) return;
+    var target = stageEl.querySelector('.canvas-wrap');
+    if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* 칸 활성화 — 그 칸의 사진과 편집 상태를 위 편집기로 올린다 */
+  function activate(index, opts) {
+    var tile = state.tiles[index];
+    if (!tile || tile.kind !== 'photo') return false;
+    if (state.active !== index) {
+      commitEdit();               // 나가기 전에 이전 칸 상태 저장
+      state.active = index;
+      loadEdit(tile);             // 새 칸의 독립 상태 불러오기
+    }
+    dropEl.hidden = true;
+    stageEl.hidden = false;
+    refreshGrid();
+    render();
+    if (opts && opts.scroll) scrollStageToView();
+    return true;
+  }
+
+  /* 첫 업로드 → 그리드 1번 칸에 사진을 넣고 바로 편집 대상으로 */
   function setMain(file) {
     readImage(file).then(function (info) {
-      state.img = info;
-      state.zoom = 1;
-      state.off = { x: 0, y: 0 };
-      state.tiles[0] = { kind: 'main', el: info.el, order: 1 };
-      dropEl.hidden = true;
-      stageEl.hidden = false;
+      state.tiles[0] = makePhotoTile(info, state.ratio);
+      state.active = -1;
+      activate(0);
       setNotice('');
-      refreshGrid();
-      render();
+    }).catch(handleError);
+  }
+
+  /* 편집 중인 칸의 사진만 교체 (비율·여백 설정은 유지, 위치·줌은 초기화) */
+  function replaceActivePhoto(file) {
+    var index = state.active;
+    if (index < 0) { setMain(file); return; }
+    readImage(file).then(function (info) {
+      var prev = state.tiles[index];
+      var keep = prev && prev.edit
+        ? { ratio: prev.edit.ratio, fit: prev.edit.fit, bg: prev.edit.bg }
+        : { ratio: state.ratio, fit: state.fit, bg: state.bg };
+      state.tiles[index] = makePhotoTile(info, keep.ratio);
+      state.tiles[index].edit.fit = keep.fit;
+      state.tiles[index].edit.bg = keep.bg;
+      state.active = -1;
+      activate(index, { scroll: true });
+      setNotice('');
     }).catch(handleError);
   }
 
   function addPhotoToCell(file, index) {
     readImage(file).then(function (info) {
-      state.tiles[index] = { kind: 'photo', el: info.el, order: 99 };
-      refreshGrid();
-      setNotice('');
+      state.tiles[index] = makePhotoTile(info, state.ratio);
+      state.active = -1;
+      activate(index, { scroll: true });
+      setNotice(fmt('added', cellName(index)), true);
     }).catch(handleError);
   }
 
@@ -384,6 +572,7 @@
   function addPhotosStartingAt(files) {
     var list = Array.prototype.slice.call(files || []);
     var idx = 1;
+    var firstAdded = -1;
     var queue = Promise.resolve();
     list.forEach(function (file) {
       var target = nextTargetCell(idx);
@@ -391,10 +580,18 @@
       idx = target + 1;
       queue = queue.then(function () {
         return readImage(file).then(function (info) {
-          state.tiles[target] = { kind: 'photo', el: info.el, order: 99 };
+          state.tiles[target] = makePhotoTile(info, state.ratio);
+          if (firstAdded < 0) firstAdded = target;
           refreshGrid();
         }).catch(handleError);
       });
+    });
+    queue.then(function () {
+      if (firstAdded >= 0) {
+        state.active = -1;
+        activate(firstAdded, { scroll: true });
+        setNotice(fmt('added', cellName(firstAdded)), true);
+      }
     });
   }
 
@@ -444,13 +641,27 @@
         btn.addEventListener('click', function (e) {
           if (e.target === rm) return;
           var tile = state.tiles[idx];
-          if (!tile || tile.kind === 'sample') pickIntoCell(idx);
+          if (tile && tile.kind === 'photo') {
+            /* 내 사진이 있는 칸 → 파일 선택기 대신 그 사진을 위 편집기로 올린다 */
+            if (state.active !== idx) activate(idx, { scroll: true });
+          } else {
+            /* 빈 칸·샘플 칸 → 그 자리에 넣을 사진을 고른다 */
+            pickIntoCell(idx);
+          }
         });
         rm.addEventListener('click', function (e) {
           e.stopPropagation();
           if (idx === 0) return;
           state.tiles[idx] = null;
+          if (state.active === idx) {
+            state.active = -1;
+            var next = firstPhotoIndex();
+            if (next >= 0) { activate(next); return; }
+            showDrop();
+            return;
+          }
           refreshGrid();
+          if (state.active >= 0) render();
         });
       })(i);
     }
@@ -461,29 +672,37 @@
       if (!state.tiles[i]) state.tiles[i] = sampleTile(i);
     }
     refreshGrid();
+    if (state.active >= 0) render();
   }
 
   function clearTiles() {
     for (var i = 1; i < 9; i++) state.tiles[i] = null;
-    refreshGrid();
+    var keep = firstPhotoIndex();
+    state.active = -1;
+    if (keep >= 0) {
+      activate(keep);
+    } else {
+      showDrop();
+    }
   }
 
   /* ---------------- export ---------------- */
 
   function exportImage(type) {
-    if (!state.img) return;
+    var v = currentView();
+    if (!v) return;
     var W = OUT_W;
-    var H = outH();
+    var H = outH(v.ratio);
     var c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     var ctx = c.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    drawTo(ctx, W, H);
+    drawView(ctx, W, H, v);
 
     var mime = type === 'jpeg' ? 'image/jpeg' : 'image/png';
     var ext = type === 'jpeg' ? 'jpg' : 'png';
-    var label = state.ratio === 1 ? '1x1' : (state.ratio === 0.8 ? '4x5' : '3x4');
+    var label = Math.abs(v.ratio - 1) < 1e-6 ? '1x1' : (Math.abs(v.ratio - 0.8) < 1e-6 ? '4x5' : '3x4');
     var name = 'instagrid-' + label + '-' + W + 'x' + H + '.' + ext;
 
     c.toBlob(function (blob) {
@@ -496,50 +715,44 @@
       a.click();
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-      setNotice(t('saved') + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase(), true);
+      setNotice(t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase(), true);
     }, mime, 0.92);
   }
 
   /* ---------------- controls ---------------- */
 
   function setRatio(r) {
+    if (!currentTile()) return;
     state.ratio = r;
     state.zoom = 1;
     state.off = { x: 0, y: 0 };
-    Array.prototype.forEach.call(document.querySelectorAll('[data-ratio]'), function (b) {
-      var on = Math.abs(parseFloat(b.dataset.ratio) - r) < 1e-6;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    if (state.img) { refreshGrid(); render(); }
+    syncControls();
+    refreshGrid();
+    render();
   }
 
   function setFit(mode) {
+    if (!currentTile()) return;
     state.fit = mode;
     state.zoom = 1;
     state.off = { x: 0, y: 0 };
-    Array.prototype.forEach.call(document.querySelectorAll('[data-fit]'), function (b) {
-      var on = b.dataset.fit === mode;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    bgPicks.hidden = mode !== 'fit';
-    zoomInput.value = '1';
-    if (state.img) { refreshGrid(); render(); }
+    syncControls();
+    refreshGrid();
+    render();
   }
 
   function setBg(color) {
+    if (!currentTile()) return;
     state.bg = color;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-bg]'), function (b) {
-      b.classList.toggle('on', b.dataset.bg.toLowerCase() === color.toLowerCase());
-    });
-    if (state.img && state.fit === 'fit') render();
+    syncControls();
+    refreshGrid();
+    render();
   }
 
   function resetPosition() {
+    if (!currentTile()) return;
     state.zoom = 1;
     state.off = { x: 0, y: 0 };
-    zoomInput.value = '1';
     render();
   }
 
@@ -548,16 +761,16 @@
   var pointers = new Map();
   var pinch = null;
 
-  function pointerScale() {
+  function pointerScale(v) {
     var rect = preview.getBoundingClientRect();
     return {
       x: OUT_W / rect.width,
-      y: outH() / rect.height
+      y: outH(v.ratio) / rect.height
     };
   }
 
   function onPointerDown(e) {
-    if (!state.img) return;
+    if (!currentTile()) return;
     preview.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
@@ -571,13 +784,14 @@
 
   function onPointerMove(e) {
     var p = pointers.get(e.pointerId);
-    if (!p || !state.img) return;
+    var v = currentView();
+    if (!p || !v) return;
     var prevX = p.x, prevY = p.y;
     p.x = e.clientX;
     p.y = e.clientY;
 
     if (pointers.size === 1) {
-      var s = pointerScale();
+      var s = pointerScale(v);
       state.off.x += (p.x - prevX) * s.x;
       state.off.y += (p.y - prevY) * s.y;
       render();
@@ -597,7 +811,7 @@
   }
 
   function onWheel(e) {
-    if (!state.img) return;
+    if (!currentTile()) return;
     e.preventDefault();
     var factor = Math.exp(-e.deltaY * 0.0015);
     state.zoom = Math.max(1, Math.min(3, state.zoom * factor));
@@ -632,6 +846,7 @@
     var ogL = document.querySelector('meta[property="og:locale"]');
     if (ogL) ogL.setAttribute('content', state.lang === 'en' ? 'en_US' : 'ko_KR');
 
+    updateActiveLabels();
     try { localStorage.setItem('igc-lang', state.lang); } catch (err) { /* ignore */ }
   }
 
@@ -652,11 +867,15 @@
     changeFile = $('changeFile');
     noticeEl = $('notice');
     bgPicks = $('bgPicks');
+    stageCellEl = $('stageCell');
+    editNowEl = $('editNow');
+    saveForEl = $('saveFor');
 
     buildSamples();
     buildGrid();
     for (var i = 1; i < 9; i++) state.tiles[i] = sampleTile(i);
     refreshGrid();
+    syncControls();
 
     var saved = null;
     try { saved = localStorage.getItem('igc-lang'); } catch (err) { /* ignore */ }
@@ -684,7 +903,7 @@
       dropEl.classList.remove('over');
       var files = e.dataTransfer && e.dataTransfer.files;
       if (!files || !files.length) return;
-      if (!state.tiles[0] || !state.img) {
+      if (firstPhotoIndex() < 0) {
         setMain(files[0]);
         if (files.length > 1) addPhotosStartingAt(Array.prototype.slice.call(files, 1));
       } else {
@@ -705,14 +924,15 @@
 
     // 줌 슬라이더
     zoomInput.addEventListener('input', function () {
+      if (!currentTile()) return;
       state.zoom = Math.max(1, Math.min(3, parseFloat(zoomInput.value) || 1));
       render();
     });
 
     $('resetBtn').addEventListener('click', resetPosition);
-    // 사진 바꾸기 — <label for="changeFile"> 네이티브 트리거
+    // 사진 바꾸기 — <label for="changeFile"> 네이티브 트리거 · 편집 중인 칸의 사진만 교체
     changeFile.addEventListener('change', function () {
-      if (changeFile.files && changeFile.files[0]) setMain(changeFile.files[0]);
+      if (changeFile.files && changeFile.files[0]) replaceActivePhoto(changeFile.files[0]);
       changeFile.value = '';
     });
     $('savePng').addEventListener('click', function () { exportImage('png'); });
@@ -744,7 +964,7 @@
       b.addEventListener('click', function () { applyLang(b.dataset.lang); });
     });
 
-    renderStats();
+    renderStats(null);
   }
 
   if (document.readyState === 'loading') {
