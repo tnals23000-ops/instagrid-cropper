@@ -43,8 +43,11 @@
 
 ### 배포
 
-- 호스팅: GitHub Pages(`main` / root), `.nojekyll` 포함 — 첫 배포 직후 HTTP 200 확인 예정.
+- 호스팅: GitHub Pages(`main` / root), `.nojekyll` 포함.
 - 저장소: https://github.com/tnals23000-ops/instagrid-cropper (public — GitHub Pages 무료 조건)
+- **공개 URL: https://tnals23000-ops.github.io/instagrid-cropper/ — HTTP 200 확인(2026-11-29 19:06 KST, `pages-build-deployment` 결과 `built`).**
+- 공개 사이트에서 재검증 18개 항목 전부 통과(2026-11-29): 업로드 → 3:4 크롭(손실률 50.0%) → 4:5·1:1 전환 → 여백 흰색/검정 렌더 → 그리드 1번 칸 실시간 렌더·배지 1 → **PNG 저장 실제 파일 1080×1440** → KR/EN 전환 → 모바일 390px 가로 스크롤 없음 → 콘솔·페이지 오류 0
+- 배포 전 조정 3건: ① 도구 카드 `align-self:start`(그리드 패널이 길 때 카드 아래 빈 공간 제거) ② 파일 입력을 `hidden` → visually-hidden(1px clip)로 바꿔 보조기기·자동화에서 인식되게 함 ③ 페이지 제목을 `h1`로 구조화
 
 ### 알려진 제한
 
