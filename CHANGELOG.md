@@ -3,6 +3,40 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## v0.1.4 — 2026-11-29 (아이폰 Safari 저장 무반응 수정 = 동기 인코딩)
+
+실험: **S001-E001**
+
+아이폰 Safari 실기기(v0.1.3)에서 `PNG 저장`·`JPG 저장`을 눌러도 아무 반응 없이 저장되지 않던 문제.
+
+### 원인 — iOS Safari user activation 만료
+
+- iOS Safari는 `click` 핸들러 안에서 비동기 콜백으로 넘어가는 순간 user activation(사용자 제스처)을 만료시킨다.
+- v0.1.3은 `canvas.toBlob(callback)` 안에서 `File`을 만들고 `navigator.share()`를 호출해 `NotAllowedError`로 거부됐고, `.catch()` 폴백의 `<a download>.click()`도 차단되어 결국 아무 일도 일어나지 않았다.
+
+### 변경 — `toDataURL` 동기 인코딩 → 같은 call stack에서 공유 시트
+
+- `exportImage()`: `toBlob(...)` 제거 → 동기 `toDataURL(mime, 0.92)` → 동기 `dataUrlToBlob()`(`atob` + `Uint8Array` → `Blob`) → `File([blob], filename, { type: mime })` → **같은 동기 call stack 안에서 `navigator.share({ files: [file], title: filename })` 호출**. 1080×1440 인코딩·디코딩은 수십 ms로, 클릭 제스처가 끊기지 않는다.
+- 공유 시트를 쓸 수 없거나(canShare false·`navigator.share` 미지원) `AbortError` 외 오류로 실패하면: 기존 `<a download>` 다운로드에 **저장 미리보기 모달**을 더한다. 모달은 결과 이미지(data URL)를 크게 띄우고 "길게 눌러 사진에 저장"을 안내하며 `공유 시트 열기`·`파일로 다운로드`·`닫기` 버튼을 둔다. 모달 이미지는 실제 출력 파일과 같은 data URL이라 어떤 iOS 버전에서도 길게 눌러 사진첩에 저장할 수 있어, 저장이 100% 막히는 상태가 없어진다.
+- 모달의 `공유 시트 열기`는 새 사용자 제스처로 `navigator.share()`를 다시 호출한다(실패해도 모달 유지). `닫기`·배경 탭·`Escape`로 닫히고 스크롤 잠금(`html.modal-open`)이 풀린다.
+- `AbortError`(사용자가 공유 시트를 닫음)는 v0.1.3과 같이 오류·폴백 없이 조용히 끝낸다.
+- PC·데스크톱(비모바일 환경)은 기존 그대로 `<a download>` 즉시 다운로드. 공유 시트를 모킹해도 호출하지 않는다.
+- 저장 결과 문구·파일명 규칙(1080×1440 PNG 등)은 그대로. 안내용 `notice.info`(파랑) 스타일 추가.
+- FAQ("휴대폰에서도 되나요?") KR/EN에 공유 시트가 뜨지 않을 때 길게 눌러 저장하는 방법 1줄 추가, README 저장 항목 갱신, 모달 UI 문구 KR/EN 추가.
+
+### 검증 (2026-11-29, 로컬 정적 서버 + Chromium headless / Playwright — 데스크톱 1280×940, iPhone 13 에뮬레이션 390×844·터치, 360×780·터치)
+
+- **자동 검증 55개 항목 전부 통과** (`work/igc_v014/test_local.py`, 결과 `work/igc_v014/results.json`)
+  - **동기 경로 증명**: 클릭 디스패치가 끝나기 전에 `navigator.share`가 호출됐는지 계측(`__shareSyncFlags=[true]`), `toDataURL` 1회 · `toBlob` 0회(데스크톱·iPhone 모두).
+  - **PC 회귀**: `PNG 저장` → `instagrid-3x4-1080x1440.png` 실제 **1080×1440**, `JPG 저장` → **1080×1440**, 안내 문구 동일, 모달 없음, share 호출 0회. 1:1(`instagrid-1x1-1080x1080.png` 1080×1080)·4:5 JPG(`instagrid-4x5-1080x1350.jpg` 1080×1350) 유지.
+  - **iPhone(터치)**: `PNG 저장` → share 1회(동기), 전달 `File` 인스턴스 `instagrid-3x4-1080x1440.png`·`image/png`·36,243 bytes, 브라우저 다운로드 0회, 공유 전 안내 → 공유 후 `저장했습니다` 문구. `JPG` → `image/jpeg`·`.jpg`.
+  - **공유 시트 닫음(AbortError)**: share 1회, 다운로드·모달 0, 안내 문구 비움, 오류 0.
+  - **NotAllowedError**: 다운로드 폴백(`instagrid-3x4-1080x1440.png` 1080×1440) + 모달 표시, 모달 `src`가 `data:image/png;base64`(48,350자), 자연 크기 **1080×1440**, 문구·다운로드 파일명·공유 버튼 표시, 모달 공유 버튼으로 share 재호출(1→2)·실패 시 모달 유지, 닫기 시 모달 숨김·스크롤 잠금 해제, 오류 0.
+  - **canShare false / Escape / iPad 데스크톱 모드(coarse)**: share 미호출·다운로드+모달(공유 버튼 숨김), ESC 닫힘, 데스크톱 UA·coarse에서 share 동기 호출.
+  - **모바일 360px**: 가로 스크롤 0, 모달 카드 뷰포트 안(16~344px), 모달 버튼 높이 40px↑, 저장 영역 뷰포트 안, 오류 0. 스크린샷 `work/igc_v014/mobile360-modal.png`, `iphone-fallback-modal.png`.
+  - FAQ KR/EN 새 문구, EN 전환 시 모달 문구(`Press and hold the image to save`·`Close`) 확인.
+- 한계: 헤드리스 Chromium에서 `navigator.share`는 모킹으로 검증했고, 실제 iOS Safari 공유 시트(사진첩 저장)는 여전히 **실기기 확인 필요**.
+
 ## v0.1.3 — 2026-11-29 (아이폰·모바일 저장 = 공유 시트 → 사진첩)
 
 실험: **S001-E001**

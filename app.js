@@ -1,4 +1,4 @@
-/* InstaGrid Cropper — app.js (v0.1.2)
+/* InstaGrid Cropper — app.js (v0.1.4)
    모든 처리는 브라우저 안에서만 (Canvas). 서버 전송 없음.
    그리드 칸(tiles[idx])마다 편집 상태(ratio·fit·bg·zoom·off)를 따로 가진다.
    → 한 칸을 고쳐도 다른 칸의 사진·설정은 그대로 남는다. */
@@ -57,7 +57,13 @@
       badType: '이미지 파일만 열 수 있습니다.',
       badDecode: '이 사진을 브라우저가 읽지 못했습니다. HEIC 같은 형식은 JPG·PNG로 변환해 올려 주세요.',
       saved: '저장했습니다',
-      shareHint: '공유 시트에서 ‘이미지 저장’을 누르면 사진첩에 바로 저장됩니다.'
+      shareHint: '공유 시트에서 ‘이미지 저장’을 누르면 사진첩에 바로 저장됩니다.',
+      fallbackHint: '공유 시트를 열지 못해 저장할 이미지를 화면에 띄웠습니다. 이미지를 길게 눌러 ‘사진에 저장’을 고르거나 파일로 다운로드하세요.',
+      modalTitle: '이미지를 길게 눌러 저장하세요',
+      modalHint: '아이폰은 위 이미지를 1~2초 길게 누른 뒤 ‘사진에 저장’을 고르면 사진첩에 들어갑니다. 안 되면 아래 버튼을 쓰세요.',
+      modalShare: '공유 시트 열기',
+      modalDownload: '파일로 다운로드',
+      modalClose: '닫기'
     },
     en: {
       title: 'Instagram 3:4 & 4:5 Crop with 3-Column Grid Preview | InstaGrid Cropper',
@@ -90,7 +96,13 @@
       badType: 'Only image files can be opened.',
       badDecode: 'This browser could not read that photo. Convert HEIC and similar formats to JPG or PNG first.',
       saved: 'Saved',
-      shareHint: 'Tap “Save Image” in the share sheet to save straight to Photos.'
+      shareHint: 'Tap “Save Image” in the share sheet to save straight to Photos.',
+      fallbackHint: 'The share sheet could not open, so here is the image. Press and hold it and choose “Save to Photos”, or download the file below.',
+      modalTitle: 'Press and hold the image to save',
+      modalHint: 'On iPhone, press and hold the image above for a second, then choose “Save to Photos”. If that does not work, use a button below.',
+      modalShare: 'Open share sheet',
+      modalDownload: 'Download file',
+      modalClose: 'Close'
     }
   };
 
@@ -436,9 +448,10 @@
   /* ---------------- notice ---------------- */
 
   var noticeTimer = null;
-  function setNotice(msg, ok) {
+  function setNotice(msg, ok, info) {
     noticeEl.textContent = msg;
-    noticeEl.classList.toggle('ok', !!ok);
+    noticeEl.classList.toggle('ok', !!ok && !info);
+    noticeEl.classList.toggle('info', !!info);
     noticeEl.hidden = !msg;
     if (noticeTimer) clearTimeout(noticeTimer);
     if (msg) noticeTimer = setTimeout(function () { noticeEl.hidden = true; }, 6000);
@@ -706,60 +719,105 @@
     var ext = type === 'jpeg' ? 'jpg' : 'png';
     var label = Math.abs(v.ratio - 1) < 1e-6 ? '1x1' : (Math.abs(v.ratio - 0.8) < 1e-6 ? '4x5' : '3x4');
     var name = 'instagrid-' + label + '-' + W + 'x' + H + '.' + ext;
+    var doneText = t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase();
+    var done = function () { setNotice(doneText, true); };
 
-    c.toBlob(function (blob) {
-      if (!blob) { setNotice(t('badDecode')); return; }
-      var done = function () {
-        setNotice(t('saved') + ' · ' + cellName(state.active) + ' · ' + W + ' × ' + H + ' ' + ext.toUpperCase(), true);
-      };
+    /* iOS Safari는 click 핸들러가 비동기 콜백(toBlob 등)으로 넘어가는 순간 user activation(사용자 제스처)을
+       만료시킨다. 그러면 navigator.share()가 NotAllowedError로 거부되고 <a download>.click()도 막혀
+       저장 버튼이 아무 반응이 없는 것처럼 보인다(실기기 v0.1.3 증상).
+       → toBlob(callback) 대신 동기 toDataURL → 동기 디코딩으로 Blob·File을 만들고,
+         같은 동기 call stack 안에서 navigator.share()까지 도달한다(1080×1440이면 수십 ms). */
+    var dataUrl = '';
+    try {
+      dataUrl = c.toDataURL(mime, 0.92);
+    } catch (err) {
+      setNotice(t('badDecode'));
+      return;
+    }
+    var blob = dataUrlToBlob(dataUrl);
+    if (!blob) { setNotice(t('badDecode')); return; }
 
-      var file = null;
-      try {
-        file = new File([blob], name, { type: mime });
-      } catch (err) { file = null; }
+    var file = null;
+    try {
+      file = new File([blob], name, { type: mime });
+    } catch (err) { file = null; }
 
-      // iPhone·Android: 공유 시트에서 '이미지 저장' → 파일 앱이 아니라 사진첩(앨범)에 바로 저장된다.
-      if (file && canShareFile(file)) {
+    // iPhone·Android: 공유 시트에서 '이미지 저장' → 파일 앱이 아니라 사진첩(앨범)에 바로 저장된다.
+    if (file && isMobileEnv()) {
+      if (canShareFile(file)) {
         var shared = null;
+        setNotice(t('shareHint'));
         try {
-          setNotice(t('shareHint'));
           shared = navigator.share({ files: [file], title: name });
         } catch (err) {
-          // 공유 시트를 열지 못한 경우에만 다운로드로 폴백한다.
           if (err && err.name === 'AbortError') { setNotice(''); return; }
-          downloadBlob(blob, name);
-          done();
+          showSaveFallback(dataUrl, blob, name, file, doneText);
           return;
         }
         if (shared && typeof shared.then === 'function') {
           shared.then(done, function (err) {
             // 사용자가 공유 시트를 닫음 — 오류로 처리하지 않고 조용히 끝낸다.
             if (err && err.name === 'AbortError') { setNotice(''); return; }
-            downloadBlob(blob, name);
-            done();
+            // 공유 시트를 열지 못함(권한·인앱 브라우저 등): 다운로드 + 길게 눌러 저장할 미리보기 모달
+            showSaveFallback(dataUrl, blob, name, file, doneText);
           });
         } else {
           done();
         }
         return;
       }
+      // 모바일인데 공유 시트를 쓸 수 없음 → 같은 동기 흐름에서 다운로드하고, 미리보기 모달로 저장할 길을 남긴다.
+      showSaveFallback(dataUrl, blob, name, null, doneText);
+      return;
+    }
 
-      downloadBlob(blob, name);
-      done();
-    }, mime, 0.92);
+    downloadBlob(blob, name);
+    done();
   }
 
-  // 터치 환경(pointer: coarse)·모바일 UA이면서, 이 파일을 공유 시트로 넘길 수 있을 때만 true.
-  function canShareFile(file) {
+  // 동기 dataURL → Blob (atob + Uint8Array). 비동기 콜백 없이 같은 call stack에서 끝난다.
+  function dataUrlToBlob(dataUrl) {
+    try {
+      var comma = String(dataUrl).indexOf(',');
+      if (comma < 0) return null;
+      var header = String(dataUrl).slice(0, comma);
+      var body = String(dataUrl).slice(comma + 1);
+      var m = /^data:([^;,]+)/.exec(header);
+      var type = m ? m[1] : 'image/png';
+      var bin = header.indexOf(';base64') >= 0 ? atob(body) : decodeURIComponent(body);
+      var len = bin.length;
+      var bytes = new Uint8Array(len);
+      for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i) & 0xff;
+      return new Blob([bytes], { type: type });
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // 터치 환경(pointer: coarse) 또는 모바일 UA — 공유 시트를 우선 쓰는 대상.
+  function isMobileEnv() {
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var mobileUa = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
-    if (!(coarse || mobileUa)) return false;
+    return coarse || mobileUa;
+  }
+
+  // 위 모바일 환경이면서, 이 파일을 공유 시트로 넘길 수 있을 때만 true.
+  function canShareFile(file) {
+    if (!isMobileEnv()) return false;
     if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
     try {
       return !!navigator.canShare({ files: [file] });
     } catch (err) {
       return false;
     }
+  }
+
+  /* 공유 시트를 쓸 수 없거나 실패했을 때: 다운로드도 시도하고, 어떤 iOS 버전에서도 저장이
+     막히지 않도록 결과 이미지를 띄우는 미리보기 모달을 연다(길게 눌러 '사진에 저장'). */
+  function showSaveFallback(dataUrl, blob, name, file, doneText) {
+    downloadBlob(blob, name);
+    setNotice(t('fallbackHint'), false, true);
+    showSaveModal({ dataUrl: dataUrl, name: name, file: file, doneText: doneText });
   }
 
   function downloadBlob(blob, name) {
@@ -771,6 +829,68 @@
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  /* ---------------- 저장 미리보기 모달 ---------------- */
+
+  var saveModalEl, saveModalImg, saveModalShare, saveModalDownload, saveModalClose;
+  var saveModalState = { name: '', file: null, doneText: '', focus: null };
+
+  function showSaveModal(o) {
+    if (!saveModalEl) return;
+    saveModalState = { name: o.name || '', file: o.file || null, doneText: o.doneText || '', focus: document.activeElement };
+    saveModalImg.src = o.dataUrl;
+    saveModalImg.alt = o.name || '';
+    saveModalDownload.href = o.dataUrl;
+    saveModalDownload.download = o.name || 'instagrid.png';
+    saveModalShare.hidden = !(saveModalState.file && canShareFile(saveModalState.file));
+    saveModalEl.hidden = false;
+    document.documentElement.classList.add('modal-open');
+    try { saveModalClose.focus({ preventScroll: true }); } catch (err) { saveModalClose.focus(); }
+  }
+
+  function hideSaveModal() {
+    if (!saveModalEl || saveModalEl.hidden) return;
+    saveModalEl.hidden = true;
+    saveModalImg.removeAttribute('src');
+    document.documentElement.classList.remove('modal-open');
+    var f = saveModalState.focus;
+    saveModalState = { name: '', file: null, doneText: '', focus: null };
+    if (f && typeof f.focus === 'function' && document.contains(f)) {
+      try { f.focus({ preventScroll: true }); } catch (err) { f.focus(); }
+    }
+  }
+
+  function initSaveModal() {
+    saveModalEl = $('saveModal');
+    if (!saveModalEl) return;
+    saveModalImg = $('saveModalImg');
+    saveModalShare = $('saveModalShare');
+    saveModalDownload = $('saveModalDownload');
+    saveModalClose = $('saveModalClose');
+
+    saveModalClose.addEventListener('click', hideSaveModal);
+    saveModalEl.addEventListener('click', function (e) {
+      if (e.target === saveModalEl) hideSaveModal();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && saveModalEl && !saveModalEl.hidden) hideSaveModal();
+    });
+    // 모달 안의 버튼 클릭은 새 user activation이므로 공유 시트를 다시 여는 것도 동기 호출로 동작한다.
+    saveModalShare.addEventListener('click', function () {
+      if (!saveModalState.file) return;
+      var p = null;
+      try {
+        p = navigator.share({ files: [saveModalState.file], title: saveModalState.name });
+      } catch (err) { return; }
+      var text = saveModalState.doneText;
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          hideSaveModal();
+          if (text) setNotice(text, true);
+        }, function () { /* 시트를 닫음 — 모달 유지 */ });
+      }
+    });
   }
 
   /* ---------------- controls ---------------- */
@@ -925,6 +1045,7 @@
     editNowEl = $('editNow');
     saveForEl = $('saveFor');
 
+    initSaveModal();
     buildSamples();
     buildGrid();
     for (var i = 1; i < 9; i++) state.tiles[i] = sampleTile(i);

@@ -149,8 +149,10 @@ main.wrap{display:grid;grid-template-columns:1fr;gap:18px;padding-top:18px;paddi
 
 .notice{margin:10px 0 0;padding:9px 12px;border-radius:8px;background:#fff4f4;color:#c92a2a;font-size:13px;border:1px solid #ffd8d8}
 .notice.ok{background:#f2f8f3;border-color:#d3e8d7;color:#2f7a45}
+.notice.info{background:#eef4ff;border-color:#cfe0ff;color:#1f4fa8}
 @media (prefers-color-scheme:dark){.notice{background:#2a1416;border-color:#4d1b1f;color:#ff9b9b}
-.notice.ok{background:#132018;border-color:#24402c;color:#8ed3a2}}
+.notice.ok{background:#132018;border-color:#24402c;color:#8ed3a2}
+.notice.info{background:#141c2b;border-color:#22344d;color:#9cc2ff}}
 
 .dim{color:var(--mute);font-size:13px}
 .note{font-size:12.5px;color:var(--mute)}
@@ -240,4 +242,19 @@ details p{margin:8px 0 2px;padding-left:18px;color:#33333c;font-size:14px}
   .btn{background:#1f1f26}
   .btn.primary{background:var(--ink);color:var(--accent-ink)}
   .btn.primary:hover{background:#ffffff;border-color:#ffffff}
+}
+
+/* 저장 미리보기 모달 — 공유 시트를 쓸 수 없거나 실패했을 때(길게 눌러 사진에 저장) */
+a.btn{display:inline-block;text-decoration:none;text-align:center}
+html.modal-open{overflow:hidden}
+.save-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(12,12,16,.66)}
+.save-modal-card{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;-webkit-overflow-scrolling:touch;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center}
+.save-modal-card h2{margin:0 0 12px;font-size:16px;font-weight:700}
+.save-modal-img{background:#f4f4f6;border-radius:10px;padding:6px;margin-bottom:12px}
+.save-modal-img img{display:block;width:100%;max-height:46vh;object-fit:contain;border-radius:6px;-webkit-touch-callout:default}
+.save-modal-hint{margin:0 0 14px;color:var(--mute);font-size:13px;line-height:1.55;text-align:left}
+.save-modal-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+@media (prefers-color-scheme:dark){
+  .save-modal{background:rgba(0,0,0,.72)}
+  .save-modal-img{background:#1b1b21}
 }
