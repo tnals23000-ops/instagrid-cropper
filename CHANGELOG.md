@@ -29,6 +29,13 @@
 - PR 미리보기 배포 확인 — PR #11에서 `Cloudflare Pages` 체크 런이 `Deployed successfully`(커밋 `7dafab4`)로 생성됐고, 커밋별 `https://8e9fbab7.instagrid-cropper.pages.dev`·브랜치별 `https://pickle-s001-cloudflare-pages.instagrid-cropper.pages.dev` 모두 HTTP 200으로 이 브랜치 내용(주석·canonical 값)을 서빙했다.
 - 미확인: Cloudflare 대시보드의 배포 이력·빌드 설정 화면은 이 저장소 밖에서 확인해야 한다.
 
+### 배포 확인 (2026-11-30, PR #11 → `main` `30828fd`)
+
+- GitHub Pages `pages build and deployment` run `46423173818` completed / success.
+- `https://tnals23000-ops.github.io/instagrid-cropper/` 와 `https://instagrid-cropper.pages.dev/` 모두 HTTP 200, `index.html` md5 `53b29867` 동일 → 같은 커밋이 두 호스트에 반영됨(Cloudflare Pages `main` 자동 배포 실동작 확인).
+- `rel="canonical"` 값은 두 호스트 모두 `https://tnals23000-ops.github.io/instagrid-cropper/` 그대로. `sitemap.xml`·`robots.txt` 변경 없음.
+- 실제 브라우저로 `instagrid-cropper.pages.dev` 렌더링 확인 — 제목·KR 화면·가이드·FAQ·개인정보 안내 정상, 새 주석이 화면에 영향 없음.
+
 ## v0.1.6 — 2026-11-30 (하단·개인정보 안내에 GA4 익명 통계 고지 추가)
 
 실험: **S001-E001**
