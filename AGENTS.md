@@ -39,5 +39,6 @@
 
 ## 배포
 
-- GitHub Pages, `main` 브랜치 루트(`/`) 배포. Jekyll 처리를 피하려고 `.nojekyll`을 둔다.
-- 배포 후 https://tnals23000-ops.github.io/instagrid-cropper/ 에서 HTTP 200과 화면 렌더링을 확인한다.
+- GitHub Pages, `main` 브랜치 루트(`/`) 배포. Jekyll 처리를 피하려고 `.nojekyll`을 둔다. 같은 `main`이 Cloudflare Pages(미러, https://instagrid-cropper.pages.dev/)로도 자동 배포된다.
+- **canonical 기준 호스트는 GitHub Pages 하나**다. `canonical`·`og:url`·JSON-LD `url`·`sitemap.xml` `<loc>`·`robots.txt` `Sitemap:`을 임의로 다른 호스트로 바꾸지 않는다. 옮길 때는 [docs/배포-호스팅.md](docs/배포-호스팅.md)의 전환 절차(Search Console 속성 등록 → 값 교체 → 사이트맵 재제출)를 함께 따른다.
+- 배포 후 https://tnals23000-ops.github.io/instagrid-cropper/ 에서 HTTP 200과 화면 렌더링을 확인한다. Cloudflare Pages 쪽은 같은 파일이 나오는지(해시 일치)로 확인한다.

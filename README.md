@@ -2,7 +2,8 @@
 
 인스타그램 피드 사진을 **3:4 · 4:5 · 1:1**로 크롭하고, **3열 프로필 그리드**에서 어떻게 보이는지 실시간으로 확인한 뒤 **1080px PNG/JPG**로 저장하는 브라우저 도구입니다.
 
-- 서비스: https://tnals23000-ops.github.io/instagrid-cropper/
+- 서비스(canonical): https://tnals23000-ops.github.io/instagrid-cropper/
+- 미러·상업용 호스팅 후보: https://instagrid-cropper.pages.dev/ — 두 호스트의 역할과 canonical 기준은 [docs/배포-호스팅.md](docs/배포-호스팅.md)
 - 실험 기록: [S001-E001](https://github.com/tnals23000-ops/low-involvement-web-ops/blob/main/experiments/S001/S001-E001.md)
 - 기획서: [docs/기획.md](docs/기획.md)
 - 운영 저장소: [tnals23000-ops/low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops)
@@ -24,7 +25,7 @@
 
 - **서버 없음.** 파일은 브라우저 메모리에서만 다뤄지고 Canvas로 그려집니다. 업로드·계정·DB가 없고, **사진 파일은 외부로 전송되지 않습니다.**
 - 방문·사용 집계는 Google Analytics 4(`G-CRRRHXYT9K`)로 이벤트 이름과 `format`·`ratio`·`method`·`count` 값만 보냅니다. 사진·파일명·픽셀 데이터는 담기지 않으며, `gtag.js`가 차단·오프라인이어도 저장 기능은 그대로 동작합니다.
-- 정적 파일 3개(`index.html`, `style.css`, `app.js`)와 `favicon.svg`뿐이며, GitHub Pages로 배포합니다.
+- 정적 파일 3개(`index.html`, `style.css`, `app.js`)와 `favicon.svg`뿐이며, GitHub Pages(주 호스트)와 Cloudflare Pages(미러)에 같은 파일을 배포합니다. `canonical`은 주 호스트인 GitHub Pages를 가리킵니다.
 - 라이트/다크 모드, 모바일 반응형. 작업 영역을 덮는 고정 배너·광고가 없습니다.
 
 ## 로컬에서 보기
@@ -45,6 +46,7 @@ style.css    디자인 토큰, 반응형 레이아웃, 다크 모드
 app.js       크롭 엔진(Canvas), 그리드 미리보기, 저장, KR/EN 전환
 favicon.svg  파비콘
 docs/기획.md  서비스 1장 기획서(운영 프레임워크 §10-B)
+docs/배포-호스팅.md  두 호스트의 역할·canonical 기준·전환 절차
 CHANGELOG.md 서비스 패치노트
 ```
 
