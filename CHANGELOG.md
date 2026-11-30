@@ -3,6 +3,32 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## 호스팅 이중 배포 — Cloudflare Pages 연동 · 2026-11-30 (기능 변경 없음)
+
+실험: **S001-E001**
+
+같은 파일을 GitHub Pages와 Cloudflare Pages 두 곳에서 서빙하게 됐다. 화면·기능·저장 동작은 바뀌지 않는다.
+
+### 추가·변경
+
+- Cloudflare Pages 무료 계정(`tnals23000@gmail.com`)을 GitHub App `Cloudflare Workers and Pages`로 이 저장소 `main`에 연결 — `main` push 시 자동 배포, 빌드 단계 없이 정적 파일을 그대로 올린다.
+- 미러 URL **https://instagrid-cropper.pages.dev/** — `/`, `app.js`, `style.css`, `favicon.svg`, `robots.txt`, `sitemap.xml` 모두 HTTP 200.
+- `docs/배포-호스팅.md` 신설 — 두 호스트의 역할, canonical 기준(주 호스트 = GitHub Pages), Search Console 접두어 속성과의 관계, 주소를 옮길 때의 전환 절차.
+- `index.html` canonical 위에 기준 호스트 주석 1줄. **`canonical`·`og:url`·JSON-LD `url`·`sitemap.xml`·`robots.txt` 값은 그대로** 둔다.
+- `README.md`·`AGENTS.md`의 배포 항목에 두 호스트와 canonical 규칙 1줄씩.
+
+### canonical·sitemap을 바꾸지 않은 이유
+
+- Google Search Console 속성이 `https://tnals23000-ops.github.io/instagrid-cropper/` URL **접두어 속성**이고, 소유 확인·`sitemap.xml` 제출·대표 URL 색인 확인이 그 속성에서 이뤄졌다.
+- pages.dev는 같은 파일을 서빙하는 미러라, canonical을 GitHub Pages에 두면 중복 색인이 생기지 않는다. 주 호스트를 옮기는 시점(개인 도메인 연결 또는 pages.dev 상업 전환)에 새 속성 등록과 canonical·sitemap 교체를 함께 한다.
+
+### 검증 (2026-11-30)
+
+- 두 호스트 HTTP 200. `index.html`(md5 `59cd0f5f…`)·`app.js`(`00fe6e0a…`)·`style.css`(`9e8f8082…`)·`favicon.svg`·`robots.txt`·`sitemap.xml` 해시가 서로 같다 → 같은 `main` 커밋을 서빙.
+- `https://instagrid-cropper.pages.dev/index.html` → `/` 308, `http://instagrid-cropper.pages.dev/` → `https://` 301.
+- PR 미리보기 배포 확인 — PR #11에서 `Cloudflare Pages` 체크 런이 `Deployed successfully`(커밋 `7dafab4`)로 생성됐고, 커밋별 `https://8e9fbab7.instagrid-cropper.pages.dev`·브랜치별 `https://pickle-s001-cloudflare-pages.instagrid-cropper.pages.dev` 모두 HTTP 200으로 이 브랜치 내용(주석·canonical 값)을 서빙했다.
+- 미확인: Cloudflare 대시보드의 배포 이력·빌드 설정 화면은 이 저장소 밖에서 확인해야 한다.
+
 ## v0.1.6 — 2026-11-30 (하단·개인정보 안내에 GA4 익명 통계 고지 추가)
 
 실험: **S001-E001**
