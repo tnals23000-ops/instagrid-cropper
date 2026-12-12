@@ -3,6 +3,14 @@
 서비스 기능·수정·배포 이력. 운영 기준 변경은 공통 운영 저장소
 ([low-involvement-web-ops](https://github.com/tnals23000-ops/low-involvement-web-ops))의 패치노트에 기록한다.
 
+## 공유 미리보기 이미지 — og:image 1200×630 · 2026-12-12
+
+운영 `HUB-08`(저관여웹 SEO 보강) 중 S001 몫. 그동안 `og:title`/`og:description`은 있었지만 이미지가 없어 X·레딧·슬랙에서 링크를 붙이면 텍스트 카드만 떴다.
+
+- `og:image` = `https://handyfultools.com/assets/og-instagrid.jpg`(1200×630) + `og:image:width`/`height`/`alt`, `twitter:image` 같은 주소.
+- 이미지는 허브 저장소 `assets/`에 함께 넣었다(`work/og-images/make_og.py`로 생성). 허브 사본은 `scripts/patch-tool-page.py`가 canonical·og:url만 바꾸므로 이 값은 그대로 유지된다.
+- 제목·설명·JSON-LD·동작은 손대지 않았다.
+
 ## 애드센스 준비 문구 정비 — GA·무료 운영 광고 · 2026-12-11
 
 이슈 [#13](https://github.com/tnals23000-ops/instagrid-cropper/issues/13) / 운영 `HUB-04`. 화면·기능·저장 동작은 바뀌지 않는다.
